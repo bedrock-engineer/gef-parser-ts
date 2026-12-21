@@ -97,6 +97,55 @@ describe('CPT (example_cpt.gef)', async () => {
   });
 });
 
+describe('ZID height system (example_cpt.gef variants)', async () => {
+  const content = readFileSync(join(__dirname, 'example_cpt.gef'), 'utf-8');
+  const withZid = (zid) =>
+    parseGefFile(content.replace('#ZID= 31000, 2.010, 0.01', zid), 'zid.gef');
+
+  test('NAP gets the NAP abbreviation and per-row elevation', async () => {
+    const cpt = await withZid('#ZID= 31000, 2.010, 0.01');
+    assert.equal(cpt.processed.elevation?.heightSystem?.abbreviation, 'NAP');
+    assert.equal(typeof cpt.data[0].elevation, 'number');
+  });
+
+  test('TAW keeps its own abbreviation', async () => {
+    const cpt = await withZid('#ZID= 32001, 2.010');
+    assert.equal(cpt.processed.elevation?.heightSystem?.abbreviation, 'TAW');
+  });
+
+  test('local reference system has no abbreviation', async () => {
+    const cpt = await withZid('#ZID= 00000, 0.000');
+    assert.equal(cpt.processed.elevation?.heightSystem?.code, '00000');
+    assert.equal(cpt.processed.elevation?.heightSystem?.abbreviation, null);
+    assert.equal(cpt.processed.elevation?.surfaceElevation, 0);
+  });
+
+  test('unknown code is not assumed to be NAP', async () => {
+    const cpt = await withZid('#ZID= 12345, 2.010');
+    assert.equal(cpt.processed.elevation?.heightSystem, null);
+    assert.equal(cpt.processed.elevation?.surfaceElevation, 2.01);
+    assert.ok(cpt.warnings.some((w) => w.type === 'unknownHeightSystem'));
+  });
+
+  test('missing height is not assumed to be 0 m', async () => {
+    for (const zid of ['#ZID= 31000', '#ZID= 31000,']) {
+      const cpt = await withZid(zid);
+      assert.equal(cpt.processed.elevation?.heightSystem?.code, '31000');
+      assert.equal(cpt.processed.elevation?.surfaceElevation, undefined);
+      assert.equal(cpt.data[0].elevation, undefined);
+      assert.ok(cpt.warnings.some((w) => w.type === 'zidWithoutHeight'));
+    }
+  });
+
+  test('missing ZID gives no elevation', async () => {
+    const cpt = await withZid('');
+    assert.equal(cpt.processed.elevation, null);
+    assert.ok(
+      cpt.warnings.some((w) => w.type === 'missingHeader' && w.header === 'ZID'),
+    );
+  });
+});
+
 describe('soil description parsing (parseSoilDescription)', () => {
   test('returns the structure directly, lithology is the derived code', () => {
     const soil = parseSoilDescription('klei zwak siltig, sterk humeus');

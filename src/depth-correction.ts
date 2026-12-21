@@ -115,12 +115,11 @@ function calculateElevation(
   data: Array<Record<string, number>>,
   zid: ZID | undefined,
 ): Array<Record<string, number>> {
-  if (!zid) {
+  const referenceHeight = zid?.height;
+  if (referenceHeight === undefined) {
     // No height reference, can't calculate elevation
     return data;
   }
-
-  const referenceHeight = zid.height;
 
   return data.map((row) => {
     const trueDepth = row.trueDepth;

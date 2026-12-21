@@ -76,8 +76,11 @@ export interface ProcessedLocation {
 }
 
 export interface ProcessedElevation {
+  /** Null when the #ZID code is not a known height system */
   heightSystem: {
     code: string;
+    /** Short datum label such as "NAP"; null for the local reference system */
+    abbreviation: string | null;
     name: string;
     nameEn: string;
     epsg: string | null;
@@ -370,13 +373,17 @@ export function processCommonFields(
   // Build elevation sub-object
   let elevation: ProcessedElevation | null = null;
   if (headers.ZID) {
+    const { code } = headers.ZID;
     elevation = {
-      heightSystem: {
-        code: headers.ZID.code,
-        name: HEIGHT_SYSTEMS[headers.ZID.code].name,
-        nameEn: HEIGHT_SYSTEMS[headers.ZID.code].nameEn,
-        epsg: HEIGHT_SYSTEMS[headers.ZID.code].epsg,
-      },
+      heightSystem: code
+        ? {
+            code,
+            abbreviation: HEIGHT_SYSTEMS[code].abbreviation,
+            name: HEIGHT_SYSTEMS[code].name,
+            nameEn: HEIGHT_SYSTEMS[code].nameEn,
+            epsg: HEIGHT_SYSTEMS[code].epsg,
+          }
+        : null,
       surfaceElevation: headers.ZID.height,
       uncertainty: headers.ZID.deltaZ,
     };
@@ -537,7 +544,7 @@ function generateCommonWarnings(
     if (heightCode && !(heightCode in HEIGHT_SYSTEMS)) {
       warnings.push({ type: "unknownHeightSystem", filename, heightCode });
     }
-    if (rawZid.length < 2) {
+    if (!rawZid[1]?.trim()) {
       warnings.push({ type: "zidWithoutHeight", filename });
     }
   }

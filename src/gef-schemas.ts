@@ -85,36 +85,42 @@ const heightSystemCodes = [
 
 export const HEIGHT_SYSTEMS = {
   "00000": {
+    abbreviation: null,
     name: "Lokaal referentiesysteem",
     nameEn: "Local reference system (self-defined)",
     epsg: null,
     country: "N/A",
   },
   "00001": {
+    abbreviation: "LLWS",
     name: "Low Low Water Spring",
     nameEn: "Low Low Water Spring",
     epsg: null,
     country: "International",
   },
   "31000": {
+    abbreviation: "NAP",
     name: "Normaal Amsterdams Peil",
     nameEn: "Amsterdam Ordnance Datum",
     epsg: "EPSG:7415", // ETRS89 + NAP height
     country: "Netherlands",
   },
   "32000": {
+    abbreviation: "OP",
     name: "Ostend Level",
     nameEn: "Ostend Height",
     epsg: "EPSG:5710",
     country: "Belgium",
   },
   "32001": {
+    abbreviation: "TAW",
     name: "Tweede Algemene Waterpassing",
     nameEn: "Second General Levelling",
     epsg: "EPSG:5710", // TAW
     country: "Belgium",
   },
   "49000": {
+    abbreviation: "NN",
     name: "Normalnull",
     nameEn: "Normal Null (German standard height)",
     epsg: "EPSG:5783", // DHHN92 height
@@ -155,14 +161,15 @@ const xyidSchema = z
 export type XYID = z.infer<typeof xyidSchema>;
 
 // Height Reference System
-// Default to NAP (31000) if coordinate system is invalid or unrecognized
 const zidSchema = z
   .array(z.string().trim())
-  .min(2, { message: "#ZID must have at least 2 values: code and height" })
+  .min(1, { message: "#ZID must have at least 1 value: code" })
   .max(3, { message: "#ZID must have at most 3 values: code, height, deltaZ" })
   .transform((arr) => {
-    const code = heightSystemCodeSchema.catch("31000").parse(arr[0]);
-    const height = arr[1] ? z.coerce.number().parse(arr[1]) : 0;
+    // Unknown codes stay null rather than being assumed NAP, and a missing
+    // height stays undefined rather than being assumed 0 m.
+    const code = heightSystemCodeSchema.nullable().catch(null).parse(arr[0]);
+    const height = arr[1] ? z.coerce.number().parse(arr[1]) : undefined;
     const deltaZ =
       arr[2] !== undefined && arr[2] !== ""
         ? z.coerce.number().nonnegative().parse(arr[2])
