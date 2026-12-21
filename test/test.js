@@ -108,9 +108,11 @@ describe('ZID height system (example_cpt.gef variants)', async () => {
     assert.equal(typeof cpt.data[0].elevation, 'number');
   });
 
-  test('TAW keeps its own abbreviation', async () => {
-    const cpt = await withZid('#ZID= 32001, 2.010');
-    assert.equal(cpt.processed.elevation?.heightSystem?.abbreviation, 'TAW');
+  test('both Belgian Ostend codes are labelled TAW', async () => {
+    for (const code of ['32000', '32001']) {
+      const cpt = await withZid(`#ZID= ${code}, 2.010`);
+      assert.equal(cpt.processed.elevation?.heightSystem?.abbreviation, 'TAW');
+    }
   });
 
   test('local reference system has no abbreviation', async () => {

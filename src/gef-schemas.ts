@@ -106,7 +106,8 @@ export const HEIGHT_SYSTEMS = {
     country: "Netherlands",
   },
   "32000": {
-    abbreviation: "OP",
+    // Same datum as 32001 (EPSG:5710): 0 m is mean low water at Ostend
+    abbreviation: "TAW",
     name: "Ostend Level",
     nameEn: "Ostend Height",
     epsg: "EPSG:5710",
