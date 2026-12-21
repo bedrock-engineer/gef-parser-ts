@@ -12,6 +12,12 @@ interface UnknownHeightSystemWarning {
   heightCode: string;
 }
 
+interface UnknownCoordinateSystemWarning {
+  type: "unknownCoordinateSystem";
+  filename: string;
+  coordinateCode: string;
+}
+
 interface ZidWithoutHeightWarning {
   type: "zidWithoutHeight";
   filename: string;
@@ -106,6 +112,7 @@ interface ColumnMinMaxExceededWarning {
 export type GefWarning =
   | MissingHeaderWarning
   | UnknownHeightSystemWarning
+  | UnknownCoordinateSystemWarning
   | ZidWithoutHeightWarning
   | MissingColumnInfoQuantityWarning
   | InvalidNumberWarning

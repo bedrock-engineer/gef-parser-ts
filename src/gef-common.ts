@@ -76,6 +76,12 @@ export interface ProcessedLocation {
 }
 
 export interface ProcessedElevation {
+  /**
+   * Description of the file's own reference level when the height system is
+   * the local reference system (00000), e.g. "Site datum +5.00m above MSL".
+   * From #MEASUREMENTTEXT 8 (CPT, DISS) or 9 (BORE).
+   */
+  localReference: string | undefined;
   /** Null when the #ZID code is not a known height system */
   heightSystem: {
     code: string;
@@ -145,9 +151,7 @@ export interface ProcessedDissMetadata extends ProcessedMetadataBase {
 }
 
 export type ProcessedMetadata =
-  | ProcessedCptMetadata
-  | ProcessedBoreMetadata
-  | ProcessedDissMetadata;
+  ProcessedCptMetadata | ProcessedBoreMetadata | ProcessedDissMetadata;
 
 // -- Shared data-parsing helpers --
 
@@ -339,30 +343,36 @@ export function processCommonFields(
   // Build location sub-object
   let location: ProcessedLocation | null = null;
   if (headers.XYID) {
+    const { coordinateSystem } = headers.XYID;
     let wgs84: WGS84Coords | null = null;
     let wgs84Error: string | null = null;
 
-    const result = convertToWGS84({
-      coordinateSystem: headers.XYID.coordinateSystem,
-      x: headers.XYID.x,
-      y: headers.XYID.y,
-    });
-
-    if (result.success) {
-      wgs84 = result.coords;
+    if (coordinateSystem) {
+      const result = convertToWGS84({
+        coordinateSystem,
+        x: headers.XYID.x,
+        y: headers.XYID.y,
+      });
+      if (result.success) {
+        wgs84 = result.coords;
+      } else {
+        wgs84Error = result.error;
+      }
     } else {
-      wgs84Error = result.error;
+      wgs84Error = "Unknown coordinate system - cannot convert to WGS84";
     }
 
     location = {
       wgs84,
       wgs84Error,
-      coordinateSystem: {
-        code: headers.XYID.coordinateSystem,
-        name: COORDINATE_SYSTEMS[headers.XYID.coordinateSystem].name,
-        nameEn: COORDINATE_SYSTEMS[headers.XYID.coordinateSystem].nameEn,
-        epsg: COORDINATE_SYSTEMS[headers.XYID.coordinateSystem].epsg,
-      },
+      coordinateSystem: coordinateSystem
+        ? {
+            code: coordinateSystem,
+            name: COORDINATE_SYSTEMS[coordinateSystem].name,
+            nameEn: COORDINATE_SYSTEMS[coordinateSystem].nameEn,
+            epsg: COORDINATE_SYSTEMS[coordinateSystem].epsg,
+          }
+        : null,
       originalX: headers.XYID.x,
       originalY: headers.XYID.y,
       xUncertainty: headers.XYID.deltaX,
@@ -374,7 +384,17 @@ export function processCommonFields(
   let elevation: ProcessedElevation | null = null;
   if (headers.ZID) {
     const { code } = headers.ZID;
+    const localReferenceId = fileType === "BORE" ? 9 : 8;
+    const localReferenceText = headers.MEASUREMENTTEXT?.find(
+      (mt) => mt.id === localReferenceId,
+    );
     elevation = {
+      localReference:
+        code === "00000" && localReferenceText
+          ? [localReferenceText.text, ...localReferenceText.extra]
+              .join(", ")
+              .trim() || undefined
+          : undefined,
       heightSystem: code
         ? {
             code,
@@ -544,9 +564,23 @@ function generateCommonWarnings(
     if (heightCode && !(heightCode in HEIGHT_SYSTEMS)) {
       warnings.push({ type: "unknownHeightSystem", filename, heightCode });
     }
-    if (!rawZid[1]?.trim()) {
+    if (headers.ZID?.height === undefined) {
       warnings.push({ type: "zidWithoutHeight", filename });
     }
+  }
+
+  const rawXyid = headersMap.get("XYID")?.[0];
+  const coordinateCode = rawXyid?.[0]?.trim();
+  if (
+    headers.XYID &&
+    coordinateCode &&
+    !(coordinateCode in COORDINATE_SYSTEMS)
+  ) {
+    warnings.push({
+      type: "unknownCoordinateSystem",
+      filename,
+      coordinateCode,
+    });
   }
 
   // Check for missing XYID (location)

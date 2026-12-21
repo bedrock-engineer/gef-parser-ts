@@ -133,50 +133,53 @@ const heightSystemCodeSchema = z.enum(heightSystemCodes);
 
 export type HeightSystemCode = z.infer<typeof heightSystemCodeSchema>;
 
-// Coordinate System (parses from string tuple, validates as numbers)
-// Default to RD (31000) if coordinate system is invalid or unrecognized
-// Handle empty arrays or missing values gracefully some GEF files have empty XYID
-const xyidSchema = z
-  .tuple([
-    z.string().trim(),
-    z.coerce.number(),
-    z.coerce.number(),
-    z.coerce.number().nonnegative().optional(),
-    z.coerce.number().nonnegative().optional(),
-  ])
-  .transform(([coordinateSystem, x, y, deltaX, deltaY]) => {
-    // Validate coordinate system, default to RD if invalid
-    const validatedCoordinateSystem = coordinateSystemCodeSchema
-      .catch("31000")
-      .parse(coordinateSystem);
+/** A finite number, or undefined for an empty or non-numeric value */
+function optionalNumber(value: string | undefined): number | undefined {
+  if (value === undefined || value.trim() === "") {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 
-    return {
-      coordinateSystem: validatedCoordinateSystem,
-      x,
-      y,
-      deltaX,
-      deltaY,
-    };
-  });
+/** Like optionalNumber, but negative values (invalid uncertainties) too */
+function optionalUncertainty(value: string | undefined): number | undefined {
+  const parsed = optionalNumber(value);
+  return parsed !== undefined && parsed >= 0 ? parsed : undefined;
+}
 
-export type XYID = z.infer<typeof xyidSchema>;
+// Coordinate System
+// An unknown code stays null rather than being assumed RD. Non-numeric
+// coordinates make the whole XYID unusable (undefined) instead of throwing.
+const xyidSchema = z.array(z.string().trim()).transform((arr) => {
+  const x = optionalNumber(arr[1]);
+  const y = optionalNumber(arr[2]);
+  if (x === undefined || y === undefined) {
+    return undefined;
+  }
+  return {
+    coordinateSystem: coordinateSystemCodeSchema
+      .nullable()
+      .catch(null)
+      .parse(arr[0]),
+    x,
+    y,
+    deltaX: optionalUncertainty(arr[3]),
+    deltaY: optionalUncertainty(arr[4]),
+  };
+});
+
+export type XYID = NonNullable<z.infer<typeof xyidSchema>>;
 
 // Height Reference System
-const zidSchema = z
-  .array(z.string().trim())
-  .min(1, { message: "#ZID must have at least 1 value: code" })
-  .max(3, { message: "#ZID must have at most 3 values: code, height, deltaZ" })
-  .transform((arr) => {
-    // Unknown codes stay null rather than being assumed NAP, and a missing
-    // height stays undefined rather than being assumed 0 m.
-    const code = heightSystemCodeSchema.nullable().catch(null).parse(arr[0]);
-    const height = arr[1] ? z.coerce.number().parse(arr[1]) : undefined;
-    const deltaZ =
-      arr[2] !== undefined && arr[2] !== ""
-        ? z.coerce.number().nonnegative().parse(arr[2])
-        : undefined;
-    return { code, height, deltaZ };
-  });
+// Unknown codes stay null rather than being assumed NAP, and a missing or
+// non-numeric height stays undefined rather than being assumed 0 m. Values
+// beyond code, height and deltaZ are ignored.
+const zidSchema = z.array(z.string().trim()).transform((arr) => ({
+  code: heightSystemCodeSchema.nullable().catch(null).parse(arr[0]),
+  height: optionalNumber(arr[1]),
+  deltaZ: optionalUncertainty(arr[2]),
+}));
 
 export type ZID = z.infer<typeof zidSchema>;
 

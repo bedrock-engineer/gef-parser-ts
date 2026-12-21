@@ -139,12 +139,70 @@ describe('ZID height system (example_cpt.gef variants)', async () => {
     }
   });
 
+  test('malformed ZID does not reject the file', async () => {
+    for (const zid of ['#ZID= 31000, abc', '#ZID= 31000, 2.010, 0.01, 0']) {
+      const cpt = await withZid(zid);
+      assert.equal(cpt.processed.elevation?.heightSystem?.code, '31000');
+    }
+    const nonNumeric = await withZid('#ZID= 31000, abc');
+    assert.equal(nonNumeric.processed.elevation?.surfaceElevation, undefined);
+    assert.ok(nonNumeric.warnings.some((w) => w.type === 'zidWithoutHeight'));
+  });
+
+  test('local reference system carries its own reference level', async () => {
+    const cpt = parseGefFile(
+      content
+        .replace('#ZID= 31000, 2.010, 0.01', '#ZID= 00000, 0.000')
+        .replace('#ZID=', '#MEASUREMENTTEXT= 8, Site datum, +5.00m above MSL\n#ZID='),
+      'zid.gef',
+    );
+    assert.equal(
+      (await cpt).processed.elevation?.localReference,
+      'Site datum, +5.00m above MSL',
+    );
+    const nap = await withZid('#ZID= 31000, 2.010');
+    assert.equal(nap.processed.elevation?.localReference, undefined);
+  });
+
   test('missing ZID gives no elevation', async () => {
     const cpt = await withZid('');
     assert.equal(cpt.processed.elevation, null);
     assert.ok(
       cpt.warnings.some((w) => w.type === 'missingHeader' && w.header === 'ZID'),
     );
+  });
+});
+
+describe('XYID coordinate system (example_cpt.gef variants)', async () => {
+  const content = readFileSync(join(__dirname, 'example_cpt.gef'), 'utf-8');
+  const xyid = content.match(/#XYID=.*/)[0];
+  const withXyid = (line) => parseGefFile(content.replace(xyid, line), 'xyid.gef');
+
+  test('unknown code is not assumed to be RD', async () => {
+    const cpt = await withXyid('#XYID= 99999, 155000.543, 463000.22');
+    const location = cpt.processed.location;
+    assert.equal(location?.coordinateSystem, null);
+    assert.equal(location?.wgs84, null);
+    assert.equal(location?.originalX, 155000.543);
+    assert.ok(
+      cpt.warnings.some(
+        (w) => w.type === 'unknownCoordinateSystem' && w.coordinateCode === '99999',
+      ),
+    );
+  });
+
+  test('non-numeric coordinates do not reject the file', async () => {
+    const cpt = await withXyid('#XYID= 31000, abc, 463000.22');
+    assert.equal(cpt.processed.location, null);
+    assert.ok(
+      cpt.warnings.some((w) => w.type === 'missingHeader' && w.header === 'XYID'),
+    );
+  });
+
+  test('extra values are ignored', async () => {
+    const cpt = await withXyid('#XYID= 31000, 155000.543, 463000.22, 0.1, 0.1, 9');
+    assert.equal(cpt.processed.location?.coordinateSystem?.code, '31000');
+    assert.notEqual(cpt.processed.location?.wgs84, null);
   });
 });
 
