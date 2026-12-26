@@ -830,19 +830,49 @@ function describeLithology({ lithology, main, admixtures }: SoilCode): string {
   return parts.join(", ");
 }
 
+/** Colour intensities (par. 2.3.2.2); listed with the main colours */
+const COLOR_INTENSITIES = new Set(["LI", "DO"]);
+
+/**
+ * What goes between the texts of two successive codes. Intensity, second
+ * colour and main colour are given as separate codes but form one colour:
+ * "DO TBR GE" is "donker bruin-geel" (par. 2.3.2.2-2.3.2.4).
+ */
+function colorSeparator(code: string, nextCode: string): string {
+  const current = code.toUpperCase();
+  const next = nextCode.toUpperCase();
+  const nextIsMain =
+    Object.hasOwn(MAIN_COLORS, next) && !COLOR_INTENSITIES.has(next);
+
+  if (Object.hasOwn(SECONDARY_COLORS, current) && nextIsMain) {
+    return ""; // the second colour's text ends in a hyphen
+  }
+  if (
+    COLOR_INTENSITIES.has(current) &&
+    (nextIsMain || Object.hasOwn(SECONDARY_COLORS, next))
+  ) {
+    return " ";
+  }
+  return ", ";
+}
+
 /**
  * Render an already-parsed soil code to its Dutch description; the
  * structure-level counterpart of `decodeBoreCode` for callers that hold a
  * `SoilCode` (from `parseSoilCode` or `parseSoilDescription`).
  */
 export function describeSoilCode(soil: SoilCode): string {
-  const parts = [describeLithology(soil)];
+  let text = describeLithology(soil);
+  let previous = soil.lithology;
 
   for (const qualifier of soil.qualifiers) {
-    parts.push(lookupCode(QUALIFIER_CODES, qualifier) ?? qualifier);
+    text +=
+      colorSeparator(previous, qualifier) +
+      (lookupCode(QUALIFIER_CODES, qualifier) ?? qualifier);
+    previous = qualifier;
   }
 
-  return parts.join(", ");
+  return text;
 }
 
 /**

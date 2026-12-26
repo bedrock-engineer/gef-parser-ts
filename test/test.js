@@ -457,7 +457,7 @@ describe('soil code decoding (decodeBoreCode)', () => {
   test('colour qualifiers win the BR/GE/DO collision with stratigraphy', () => {
     assert.equal(decodeBoreCode('Ks1 GE'), 'Klei, zwak siltig, geel');
     assert.equal(decodeBoreCode('Zs1 BR'), 'Zand, zwak siltig, bruin');
-    assert.equal(decodeBoreCode('Vm DO GN'), 'Veen, mineraalarm, donker, groen');
+    assert.equal(decodeBoreCode('Vm DO GN'), 'Veen, mineraalarm, donker groen');
   });
 
   test('a lone non-soil dictionary code still decodes', () => {
@@ -847,4 +847,17 @@ describe('CPT extension detection (BRO or Belgian)', () => {
     const cpt = await parseCpt('1,1,2', ['#MEASUREMENTTEXT= 9, maaiveld']);
     assert.equal(cpt.processed.extension, 'standard');
   });
+});
+
+describe('colour codes form one colour (par. 2.3.2.2-2.3.2.4)', () => {
+  for (const [code, text] of [
+    ['Ks3 DO TBR GE', 'Klei, sterk siltig, donker bruin-geel'],
+    ['Ks3 TBR GE', 'Klei, sterk siltig, bruin-geel'],
+    ['Ks3 LI GR', 'Klei, sterk siltig, licht grijs'],
+    ['Zs1 STKL TBR GR GC2', 'Zand, zwak siltig, met kleilagen, bruin-grijs, weinig glauconiet'],
+    ['Zs1 GR BR', 'Zand, zwak siltig, grijs, bruin'],
+    ['TBR GR', 'bruin-grijs'],
+  ]) {
+    test(`${code} -> ${text}`, () => assert.equal(decodeBoreCode(code), text));
+  }
 });
