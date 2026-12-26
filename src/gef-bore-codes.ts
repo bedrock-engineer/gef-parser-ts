@@ -213,7 +213,13 @@ export const SECONDARY_COLORS: Record<string, string> = {
   TZW: "zwart-",
 };
 
-/** Table 2.20: Hoofdkleur */
+/** Colour intensities (par. 2.3.2.2) */
+export const COLOR_INTENSITIES: Record<string, string> = {
+  LI: "licht",
+  DO: "donker",
+};
+
+/** Table 2.20: Hoofdkleur, and the intensities of par. 2.3.2.2 */
 export const MAIN_COLORS: Record<string, string> = {
   BL: "blauw",
   BR: "bruin",
@@ -227,9 +233,7 @@ export const MAIN_COLORS: Record<string, string> = {
   WI: "wit",
   RZ: "roze",
   ZW: "zwart",
-  // Intensiteit
-  LI: "licht",
-  DO: "donker",
+  ...COLOR_INTENSITIES,
 };
 
 /** Table 2.21: Zandmediaanklasse */
@@ -428,7 +432,7 @@ export const LAYERING: Record<string, string> = {
 };
 
 /** Table 2.36: Geologische interpretatie
- * 
+ *
  * In de NEN 5104 is vastgelegd dat de classificatie van grondsoorten uitsluitend plaats vindt op basis
  * van de fracties die in de classificatiedriehoeken zijn vastgelegd. Daarmee is het niet meer mogelijk om
  * een aantal termen te gebruiken die traditioneel vaak in boorbeschrijvingen werden gebruikt. Een aantal
@@ -444,14 +448,8 @@ export const GEOLOGICAL_INTERPRETATION: Record<string, string> = {
   WAR: "warven",
 };
 
-/**
- * Table 2.37: Stratigrafische eenheden. The spec's table is only a sample;
- * the rest follows the TNO-NITG lithostratigraphic nomenclature.
- * BR/GE/DO collide with hoofdkleur codes (bruin/geel/donker) — in the generic
- * qualifier lookup the colours win, so these three only resolve when this
- * table is consulted directly.
- */
-export const STRATIGRAPHIC_UNITS: Record<string, string> = {
+/** Table 2.37: Stratigrafische eenheden. The spec's table is only a sample. */
+const SPEC_STRATIGRAPHIC_UNITS: Record<string, string> = {
   DR: "Formatie van Drente",
   EC: "Formatie van Echteld",
   KR: "Formatie van Kreftenheye",
@@ -459,7 +457,14 @@ export const STRATIGRAPHIC_UNITS: Record<string, string> = {
   NI: "Formatie van Nieuwkoop",
   TW: "Formatie van Twente",
   WA: "Formatie van Waalre",
-  // Our additions
+};
+
+/**
+ * Our additions to Table 2.37, from the TNO-NITG lithostratigraphic
+ * nomenclature. Some collide with codes the spec uses for something else (BE
+ * beton, BR bruin, DO donker, GE geel); when decoding a layer the spec wins.
+ */
+const ADDED_STRATIGRAPHIC_UNITS: Record<string, string> = {
   AP: "Formatie van Appelscha",
   BE: "Formatie van Beegden",
   BR: "Formatie van Breda",
@@ -482,39 +487,10 @@ export const STRATIGRAPHIC_UNITS: Record<string, string> = {
   WB: "Formatie van Woudenberg",
 };
 
-// The first text field of a layer is always the grondsoort (§2.3.1.3), so the
-// whole-token lithology lookup only consults the soil tables.
-const LITHOLOGY_CODES: Record<string, string> = {
-  ...NEN5104_SOIL_CODES,
-  ...NON_STANDARD_SOIL_CODES,
-  ...ADDITIONAL_SOIL_CODES,
-};
-
-// The remaining code fields carry no positional meaning — the spec (§2.3)
-// processes them first-in-first-out, identified by spelling alone — so
-// qualifiers get one flat dictionary over every table.
-const QUALIFIER_CODES: Record<string, string> = {
-  ...LITHOLOGY_CODES,
-  // Stratigraphy before the colours: BR/GE/DO must resolve as bruin/geel/donker
-  ...STRATIGRAPHIC_UNITS,
-  ...SECONDARY_COLORS,
-  ...MAIN_COLORS,
-  ...SAND_MEDIAN_CLASSES,
-  ...SAND_SPREAD,
-  ...GRAIN_SHAPE,
-  ...GRAVEL_MEDIAN_CLASSES,
-  ...GRAVEL_FRACTIONS,
-  ...PEAT_AMORPHOSITY,
-  ...PEAT_TYPES,
-  ...CONSISTENCY,
-  ...SAND_COMPACTION,
-  ...ROCK_HARDNESS,
-  ...SHELL_CONTENT,
-  ...CALCIUM_CONTENT,
-  ...GLAUCONITE_CONTENT,
-  ...ANTHROPOGENIC_ADMIXTURES,
-  ...LAYERING,
-  ...GEOLOGICAL_INTERPRETATION,
+/** Table 2.37 with our additions */
+export const STRATIGRAPHIC_UNITS: Record<string, string> = {
+  ...SPEC_STRATIGRAPHIC_UNITS,
+  ...ADDED_STRATIGRAPHIC_UNITS,
 };
 
 // --- Lookups derived from the vocabulary (never hand-maintained) -------------
@@ -584,7 +560,7 @@ export function parseSoilDescription(description: string): SoilCode {
   // real NEN 5104 letter, so Dutch words ("Klei" -> l/e/i) don't slip through.
   // Special no-data codes (NBE, GM) pass through as well.
   const direct = parseSoilCode(trimmed);
-  
+
   if (
     (direct.main &&
       direct.qualifiers.length === 0 &&
@@ -681,8 +657,8 @@ export interface SoilCode {
 
 /**
  * Parse a GEF-BORE soil code into its NEN 5104 structure. This is the single
- * source of truth for the grammar of these codes; `decodeBoreCode` (text) is
- * an interpreter built on top of it. (Soil-log colours live in the consuming
+ * source of truth for the grammar of these codes; `decodeBoreCode` (text, in
+ * gef-bore-decode.ts) is an interpreter built on top of it. (Soil-log colours live in the consuming
  * app, e.g. gef-webapp's `getSoilColor`, also built on this parser.)
  *
  * Always returns a structure — never throws. Special codes that don't start
@@ -721,99 +697,4 @@ export function parseSoilCode(code: string): SoilCode {
     admixtures,
     qualifiers,
   };
-}
-
-// =============================================================================
-// Soil-code decoding (text interpreter over parseSoilCode)
-// =============================================================================
-
-function capitalize(text: string): string {
-  return text.length > 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text;
-}
-
-/** Look a single code up in a code dictionary (case-tolerant). */
-function lookupCode(
-  dictionary: Record<string, string>,
-  code: string,
-): string | undefined {
-  return dictionary[code.toUpperCase()] ?? dictionary[code];
-}
-
-/**
- * Grade adverb for an admixture. Tabel 2.15 verbalizes grade 3 as "matig"
- * inside the veen triangle (Vk3 "matig kleiig", Vz3 "matig zandig"), unlike
- * everywhere else where 3 is "sterk" (Ks3, g3, h3, ...).
- */
-function admixtureGradeWord(
-  main: string,
-  { letter, grade }: SoilAdmixture,
-): string | undefined {
-  if (grade === undefined) {
-    return undefined;
-  }
-
-  if (main === "V" && grade === 3 && (letter === "k" || letter === "z")) {
-    return "matig";
-  }
-  
-  return NEN5104_GRADES[grade];
-}
-
-/**
- * Decode the lithology token: prefer the verbatim Tabel 2.15 description
- * ("Ks1" -> "Klei, zwak siltig", "Vm" -> "Veen, mineraalarm"), otherwise
- * compose it from the main soil plus each admixture ("Ks1h3" ->
- * "Klei, zwak siltig, sterk humeus").
- */
-function describeLithology({ lithology, main, admixtures }: SoilCode): string {
-  const whole = lookupCode(LITHOLOGY_CODES, lithology);
-  if (whole !== undefined) {
-    return whole;
-  }
-
-  const mainName = main ? NEN5104_MAIN_SOILS[main] : undefined;
-  if (mainName === undefined) {
-    // Not a soil code at all — a lone qualifier (colour, layering, ...) still
-    // decodes; only a genuinely unknown token passes through verbatim.
-    return lookupCode(QUALIFIER_CODES, lithology) ?? lithology;
-  }
-
-  const parts = [capitalize(mainName)];
-  for (const admixture of admixtures) {
-    const spec = NEN5104_ADMIXTURES[admixture.letter];
-    
-    if (spec === undefined) {
-      continue; // unknown admixture letter — skip, keep the rest readable
-    }
-
-    const gradeWord = admixtureGradeWord(main, admixture);
-    parts.push(gradeWord ? `${gradeWord} ${spec.adjective}` : spec.adjective);
-  }
-
-  return parts.join(", ");
-}
-
-/**
- * Render an already-parsed soil code to its Dutch description; the
- * structure-level counterpart of `decodeBoreCode` for callers that hold a
- * `SoilCode` (from `parseSoilCode` or `parseSoilDescription`).
- */
-export function describeSoilCode(soil: SoilCode): string {
-  const parts = [describeLithology(soil)];
-
-  for (const qualifier of soil.qualifiers) {
-    parts.push(lookupCode(QUALIFIER_CODES, qualifier) ?? qualifier);
-  }
-
-  return parts.join(", ");
-}
-
-/**
- * Decode a GEF-BORE code to its Dutch description. Handles single dictionary
- * codes, composite NEN 5104 codes ("Ks1h3"), and trailing qualifiers
- * ("Zs1 GCZ" -> "Zand, zwak siltig, glauconietzand"). Unknown tokens are kept
- * verbatim, so an entirely unrecognized code is returned unchanged.
- */
-export function decodeBoreCode(code: string): string {
-  return describeSoilCode(parseSoilCode(code));
 }

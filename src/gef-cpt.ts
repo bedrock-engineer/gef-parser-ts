@@ -1,7 +1,10 @@
 import { addComputedDepthColumns, type CptRow } from "./depth-correction.js";
 import {
   buildColumnMap,
+  checkColumnMinMax,
   checkDuplicateQuantities,
+  getTextValue,
+  hasColumnText,
   parseGefRecords,
   processCommonFields,
 } from "./gef-common.js";
@@ -29,13 +32,15 @@ import {
   getMeasurementVarKey,
 } from "./gef-measurement-mappings.js";
 import { parseGefCptHeaders } from "./gef-schemas.js";
-import type { SpecimenVar, ColumnInfo, GefCptHeaders } from "./gef-schemas.js";
+import type {
+  SpecimenVar,
+  ColumnInfo,
+  GefCptHeaders,
+  MeasurementText,
+} from "./gef-schemas.js";
 import type { GefWarning } from "./gef-warnings.js";
-import {
-  describeSoilCode,
-  parseSoilDescription,
-  type SoilCode,
-} from "./gef-bore-codes.js";
+import { parseSoilDescription, type SoilCode } from "./gef-bore-codes.js";
+import { describeSoilCode } from "./gef-bore-decode.js";
 
 export type GefExtension = "standard" | "bro" | "belgian" | "klasse1" | "votb";
 
@@ -149,11 +154,11 @@ export function processCptMetadata(
         measurementTextMetadata,
       );
       if (measurementTextKey) {
-        const decoded = decodeMeasurementText(mt.id, mt.text, extension);
+        const { value, decoded } = decodeMeasurementText(mt, extension);
 
         texts[measurementTextKey] = {
-          value: mt.text,
-          decoded: decoded !== mt.text ? decoded : undefined,
+          value,
+          decoded,
           metadata: {
             id: mt.id,
             category: textInfo.category,
@@ -229,36 +234,33 @@ export type Unit =
   "m" | "MPa" | "%" | "degrees" | "kN/m³" | "S/m" | "nT" | "°C" | "s" | "-";
 
 /**
- * Detect which GEF extension is used based on file headers
+ * Detect which GEF extension is used based on file headers.
+ *
+ * Goes by the ids in the file, not the declared version: BRO fields belong to
+ * GEF-CPT-Report 1.1.3, but plenty of files with BRO fields declare 1.1.2.
+ *
+ * A file has Dutch (BRO, VOTB) or Belgian (DOV) fields, never both. So although
+ * #MEASUREMENTVAR 130 is in the tables of both, any other Dutch field settles
+ * that it is the Dutch one.
  */
 export function detectGefExtension(
-  measurementTextIds?: Array<number>,
-  measurementVarIds?: Array<number>,
+  measurementTextIds: Array<number> = [],
+  measurementVarIds: Array<number> = [],
 ): GefExtension {
-  const textIds = measurementTextIds ?? [];
-  const varIds = measurementVarIds ?? [];
-
-  // Dutch BRO fields (101-128) or VOTB fields (1100+)
-  const hasDutchTextIds = textIds.some(
-    (id) => (id >= 101 && id <= 128) || id >= 1100,
+  const isBro =
+    measurementTextIds.some((id) => id in broMeasurementTextVariables) ||
+    measurementVarIds.some((id) => id in broMeasurementVariables && id !== 130);
+  const isVotb = [...measurementTextIds, ...measurementVarIds].some(
+    (id) => id >= 1100,
   );
-  const hasDutchVarIds = varIds.some(
-    (id) => (id >= 101 && id <= 130) || id >= 1100,
-  );
-  if (hasDutchTextIds || hasDutchVarIds) {
+  if (isBro || isVotb) {
     return "bro";
   }
 
-  // Belgian DOV fields: MEASUREMENTTEXT (135-144), MEASUREMENTVAR (130-354)
-  const hasBelgianTextIds = textIds.some((id) => id >= 135 && id <= 144);
-  const hasBelgianVarIds = varIds.some(
-    (id) => (id >= 130 && id <= 158) || (id >= 200 && id <= 354),
-  );
-  if (hasBelgianTextIds || hasBelgianVarIds) {
-    return "belgian";
-  }
-
-  return "standard";
+  const isBelgian =
+    measurementTextIds.some((id) => id in belgianMeasurementTextVariables) ||
+    measurementVarIds.some((id) => id in belgianMeasurementVariables);
+  return isBelgian ? "belgian" : "standard";
 }
 
 const CPT_QUANTITY = {
@@ -339,29 +341,26 @@ export function findCptMeasurementVariable(
  * Decode a standardized code for a CPT measurement text variable
  * Returns formatted string like "Measured, surveying (MMET)" or the original text if no match
  */
-function decodeMeasurementText(
-  id: number,
-  text: string,
+export function decodeMeasurementText(
+  text: MeasurementText,
   extension: GefExtension = "standard",
-): string {
-  const variable = findCptMeasurementTextVariable(id, extension);
+): Pick<ProcessedText, "value" | "decoded"> {
+  const variable = findCptMeasurementTextVariable(text.id, extension);
   // as assertion gives false security here
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   if (!variable || !("standardizedCodes" in variable)) {
-    return text;
+    return { value: text.value };
   }
 
-  const standardizedCodes = variable.standardizedCodes;
-
-  const code = standardizedCodes.find(
+  const value = getTextValue(text, variable.standardizedCodes);
+  const code = variable.standardizedCodes.find(
     (c: { code: string; description: string }) =>
-      c.code === text.trim().toUpperCase(),
+      c.code === value.toUpperCase(),
   );
-  if (code) {
-    return `${code.description} (${code.code})`;
-  }
-
-  return text;
+  return {
+    value,
+    decoded: code ? `${code.description} (${code.code})` : undefined,
+  };
 }
 
 export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {
@@ -374,7 +373,7 @@ export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {
   const columnInfo = headers.COLUMNINFO ?? [];
 
   // Check if text column is allowed in data block (per GEF spec)
-  const hasTextColumn = headers.COLUMNTEXT?.[0] !== undefined;
+  const hasTextColumn = hasColumnText(headers.COLUMNTEXT);
 
   // Create void values map from parsed COLUMNVOID
   const voidValuesMap = new Map(
@@ -482,49 +481,6 @@ export function generateCptWarnings(
     ...checkColumnMinMax(headers.COLUMNMINMAX, data, columnInfo, filename),
   );
 
-  return warnings;
-}
-
-// Validate COLUMNMINMAX bounds if present
-function checkColumnMinMax(
-  columnMinMax: GefCptHeaders["COLUMNMINMAX"],
-  data: Array<CptRow> | undefined,
-  columnInfo: Array<ColumnInfo>,
-  filename: string,
-): Array<GefWarning> {
-  const warnings: Array<GefWarning> = [];
-  if (columnMinMax && data && data.length > 0) {
-    for (const { columnNumber, min, max } of columnMinMax) {
-      const colInfo = columnInfo.find((c) => c.colNum === columnNumber);
-      if (!colInfo) {
-        continue;
-      }
-
-      const values = data
-        .map((row) => row[colInfo.name])
-        .filter((v): v is number => v !== undefined);
-
-      if (values.length === 0) {
-        continue;
-      }
-
-      const actualMin = Math.min(...values);
-      const actualMax = Math.max(...values);
-
-      if (actualMin < min || actualMax > max) {
-        warnings.push({
-          type: "columnMinMaxExceeded",
-          filename,
-          columnNumber,
-          columnName: colInfo.name,
-          actualMin,
-          actualMax,
-          declaredMin: min,
-          declaredMax: max,
-        });
-      }
-    }
-  }
   return warnings;
 }
 

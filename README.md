@@ -20,7 +20,7 @@ This parser handles the GEF format specification, coordinate transformations, an
 - Parse GEF-DISS (Dissipation Test) files
 - Parse GEF-BORE (Borehole) files with soil layers and specimens
 - Automatic GEF type detection
-- Support for [Dutch (BRO/VOTB)](https://votb.nl/wp-content/uploads/2016/02/180712-tekst-GEF-1.1.3-BRO-converter.pdf) and [Belgian (DOV) extensions](https://www.milieuinfo.be/confluence/x/5PQlC)
+- Support for Dutch (BRO/VOTB, GEF-CPT-Report 1.1.3) and [Belgian (DOV) extensions](https://www.milieuinfo.be/confluence/x/5PQlC)
 - Coordinate system conversion to WGS84
 - Depth correction for inclinometer data
 - TypeScript support with type definitions
@@ -112,6 +112,19 @@ const gefData = await parseGefFile(content, "file.gef");
 | `"CPT"`    | `GefCptData`  | `data: CptRow[]`      | also `columnInfo`; `trueDepth`/`elevation` added automatically |
 | `"BORE"`   | `GefBoreData` | `layers: BoreLayer[]` | specimens at `processed.specimens`                             |
 | `"DISS"`   | `GefDissData` | `data: DissRow[]`     | also `columnInfo`                                              |
+
+A `BoreLayer` has its codes decoded to a Dutch sentence (`soilText`) and grouped by the characteristic they describe (`details`):
+
+```typescript
+// 'Zs1 GCZ';'STKL TBR GR KR'
+layer.soilText; // "Zand, zwak siltig, glauconietzand, met kleilagen, bruin-grijs, Formatie van Kreftenheye"
+layer.details.colors; // [{ secondary: "TBR", main: "GR", text: "bruin-grijs" }]
+layer.details.formations; // [{ code: "KR", text: "Formatie van Kreftenheye" }]
+layer.details.layering; // [{ code: "STKL", text: "met kleilagen" }]
+layer.details.sandMedianClass; // undefined: the layer has no code for it
+layer.details.unknown; // codes known from neither the GEF-BORE spec nor DINO
+layer.description; // the driller's free-text remark
+```
 
 Every variant additionally has `headers`, `warnings: GefWarning[]`, and `processed` metadata.
 

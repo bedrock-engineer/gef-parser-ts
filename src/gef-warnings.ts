@@ -6,6 +6,33 @@ interface MissingHeaderWarning {
   filename: string;
 }
 
+/** An item that the report type makes compulsory is missing */
+interface MissingRequiredItemWarning {
+  type: "missingRequiredItem";
+  filename: string;
+  /** Header name, e.g. "COMPANYID" */
+  header: string;
+  /** Which #MEASUREMENTTEXT or #MEASUREMENTVAR, and what it holds */
+  id: number | undefined;
+  description: string | undefined;
+}
+
+/** #LASTSCAN does not match the number of records in the data block */
+interface ScanCountMismatchWarning {
+  type: "scanCountMismatch";
+  filename: string;
+  declared: number;
+  actual: number;
+}
+
+/** A #CHILD line that can't be read, and is left out of `children` */
+interface InvalidChildWarning {
+  type: "invalidChild";
+  filename: string;
+  /** What the line holds, e.g. "sapro.gef, 1.25" */
+  value: string;
+}
+
 interface UnknownHeightSystemWarning {
   type: "unknownHeightSystem";
   filename: string;
@@ -111,6 +138,9 @@ interface ColumnMinMaxExceededWarning {
 
 export type GefWarning =
   | MissingHeaderWarning
+  | MissingRequiredItemWarning
+  | ScanCountMismatchWarning
+  | InvalidChildWarning
   | UnknownHeightSystemWarning
   | UnknownCoordinateSystemWarning
   | ZidWithoutHeightWarning

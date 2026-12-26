@@ -422,6 +422,18 @@ export const cptColumnQuantities: Record<number, CptColumnQuantity> = {
     symbol: "Qt",
   },
 
+  // Used by files from the BRO, not in the GEF-CPT-Report spec itself
+  39: {
+    name: "Temperature",
+    nameNl: "Temperatuur",
+    unit: "°C",
+    description: "Temperature",
+    descriptionNl: "Temperatuur",
+    required: false,
+    category: "measurement_info",
+    symbol: "T",
+  },
+
   129: {
     name: "Temperatuur",
     nameNl: "Temperatuur",
@@ -431,6 +443,21 @@ export const cptColumnQuantities: Record<number, CptColumnQuantity> = {
     required: false,
     category: "dov_measurements",
     symbol: "T",
+  },
+};
+
+/** Column quantities of a GEF-DISS-Report: those of a CPT, except number 21 */
+export const dissColumnQuantities: Record<number, CptColumnQuantity> = {
+  ...cptColumnQuantities,
+  21: {
+    name: "Time since start of dissipation test",
+    nameNl: "Tijd sinds begin van dissipatietest",
+    unit: "s",
+    description: "Time since the beginning of the dissipation test",
+    descriptionNl: "Tijd sinds het begin van de dissipatietest",
+    required: true,
+    category: "measurement_info",
+    symbol: "t",
   },
 };
 export const cptMeasurementVariables = {

@@ -43,15 +43,22 @@ export const COORDINATE_SYSTEMS = {
     country: "Netherlands",
   },
   "31001": {
-    epsg: "EPSG:32631",
-    name: "UTM zone 31N",
-    nameEn: "WGS 84 / UTM zone 31N",
+    // The GEF spec's "UTM-3N": ED50, central meridian 3°E. Datum shift is
+    // EPSG:1311, the common one for the North Sea.
+    epsg: "EPSG:23031",
+    proj4def:
+      "+proj=utm +zone=31 +ellps=intl +towgs84=-89.5,-93.8,-123.1,0,0,-0.156,1.2 +units=m +no_defs",
+    name: "ED50 / UTM zone 31N",
+    nameEn: "ED50 / UTM zone 31N",
     country: "International",
   },
   "31002": {
-    epsg: "EPSG:32609",
-    name: "UTM zone 9N",
-    nameEn: "WGS 84 / UTM zone 9N",
+    // The GEF spec's "UTM-9N": the 9 is the central meridian (9°E), not the zone
+    epsg: "EPSG:23032",
+    proj4def:
+      "+proj=utm +zone=32 +ellps=intl +towgs84=-89.5,-93.8,-123.1,0,0,-0.156,1.2 +units=m +no_defs",
+    name: "ED50 / UTM zone 32N",
+    nameEn: "ED50 / UTM zone 32N",
     country: "International",
   },
   "32000": {
@@ -133,6 +140,15 @@ const heightSystemCodeSchema = z.enum(heightSystemCodes);
 
 export type HeightSystemCode = z.infer<typeof heightSystemCodeSchema>;
 
+/**
+ * Restore leading zeros of a coordinate or height system code; the GEF spec
+ * itself writes both "00000" and "0".
+ */
+export function normalizeSystemCode(code: string | undefined): string {
+  const trimmed = code?.trim() ?? "";
+  return /^\d+$/.test(trimmed) ? trimmed.padStart(5, "0") : trimmed;
+}
+
 /** A finite number, or undefined for an empty or non-numeric value */
 function optionalNumber(value: string | undefined): number | undefined {
   if (value === undefined || value.trim() === "") {
@@ -161,7 +177,7 @@ const xyidSchema = z.array(z.string().trim()).transform((arr) => {
     coordinateSystem: coordinateSystemCodeSchema
       .nullable()
       .catch(null)
-      .parse(arr[0]),
+      .parse(normalizeSystemCode(arr[0])),
     x,
     y,
     deltaX: optionalUncertainty(arr[3]),
@@ -176,7 +192,10 @@ export type XYID = NonNullable<z.infer<typeof xyidSchema>>;
 // non-numeric height stays undefined rather than being assumed 0 m. Values
 // beyond code, height and deltaZ are ignored.
 const zidSchema = z.array(z.string().trim()).transform((arr) => ({
-  code: heightSystemCodeSchema.nullable().catch(null).parse(arr[0]),
+  code: heightSystemCodeSchema
+    .nullable()
+    .catch(null)
+    .parse(normalizeSystemCode(arr[0])),
   height: optionalNumber(arr[1]),
   deltaZ: optionalUncertainty(arr[2]),
 }));
@@ -313,17 +332,15 @@ const timeSchema = z
 
 export type GefTime = z.infer<typeof timeSchema>;
 
-const companyIdSchema = z
-  .tuple([
-    z.string().trim(),
-    z.string().trim().optional(),
-    z.string().trim().optional(),
-  ])
-  .transform(([name, address, countryCode]) => ({
-    name,
-    address,
-    countryCode,
-  }));
+const companyIdSchema = z.array(z.string().trim()).transform((arr) => {
+  // With more than three values the address holds unescaped commas
+  const hasExtra = arr.length > 3;
+  return {
+    name: arr[0] ?? "",
+    address: hasExtra ? arr.slice(1, -1).join(", ") : arr[1],
+    countryCode: hasExtra ? arr.at(-1) : arr[2],
+  };
+});
 
 export type CompanyId = z.infer<typeof companyIdSchema>;
 
@@ -386,6 +403,31 @@ const measurementVarSchema = z
 
 export type MeasurementVar = z.infer<typeof measurementVarSchema>;
 
+/**
+ * Value of a #MEASUREMENTTEXT or #SPECIMENTEXT, from the fields after the id.
+ *
+ * The last field is a comment, and what comes before it is the value, which may
+ * hold commas: "Wilde,W.de, beschrijver lagen". Two kinds of value are known by
+ * their form, whatever follows them: dates, and the BRO's organisations, which
+ * end in a KvK number and maybe a country code ("Bronhouder, 52605825, 31").
+ */
+function joinTextValue(fields: Array<string>): string {
+  const [first = "", second = "", third = ""] = fields;
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(first)) {
+    return first;
+  }
+  if (/^\d{4},\d{1,2},\d{1,2}$/.test([first, second, third].join(","))) {
+    return [first, second.padStart(2, "0"), third.padStart(2, "0")].join("-");
+  }
+  if (/,\d{8}(,\d{1,3})?$/.test(fields.join(","))) {
+    return fields.join(", ");
+  }
+  const isCommentEmpty = fields.length > 1 && fields.at(-1) === "";
+  const parts =
+    isCommentEmpty || fields.length === 1 ? fields : fields.slice(0, -1);
+  return parts.join(", ").replace(/[,\s]+$/, "");
+}
+
 const measurementTextSchema = z
   .array(z.string().trim())
   .min(1)
@@ -395,12 +437,14 @@ const measurementTextSchema = z
     id: z.coerce.number().int().parse(arr[0]),
     text: arr[1] ?? "",
     extra: arr.slice(2),
+    value: joinTextValue(arr.slice(1)),
   }))
   .pipe(
     z.object({
       id: z.number().int().min(1),
       text: z.string(),
       extra: z.array(z.string()),
+      value: z.string(),
     }),
   );
 
@@ -447,12 +491,14 @@ const specimenTextSchema = z
     id,
     text,
     extra,
+    value: joinTextValue([text, ...extra]),
   }))
   .pipe(
     z.object({
       id: z.number().int().min(1).max(1410),
       text: z.string(),
       extra: z.array(z.string()),
+      value: z.string(),
     }),
   );
 
@@ -475,7 +521,7 @@ const gefBaseHeadersSchema = z.object({
     .transform((arr) => arr?.[0]?.[0]),
 
   COMPANYID: z
-    .array(z.tuple([z.string(), z.string().optional(), z.string().optional()]))
+    .array(z.array(z.string()).min(1))
     .optional()
     .transform((arr) => (arr?.[0] ? companyIdSchema.parse(arr[0]) : undefined)),
 
@@ -546,12 +592,20 @@ const gefBaseHeadersSchema = z.object({
   COLUMNSEPARATOR: z
     .array(stringArray)
     .optional()
-    .transform((arr) => arr?.[0]?.[0]?.trim()),
+    .transform((arr) => {
+      const values = arr?.[0] ?? [];
+      // "#COLUMNSEPARATOR= ," is itself split at the comma
+      if (values.length > 1 && values.every((v) => v === "")) {
+        return ",";
+      }
+      // Empty means whitespace: treat as not given
+      return values[0] === "" ? undefined : values[0];
+    }),
 
   RECORDSEPARATOR: z
     .array(stringArray)
     .optional()
-    .transform((arr) => arr?.[0]?.[0]?.trim()),
+    .transform((arr) => (arr?.[0]?.[0] === "" ? undefined : arr?.[0]?.[0])),
 
   COLUMNINFO: z
     .array(z.array(z.string()).min(3))
@@ -570,20 +624,14 @@ const gefBaseHeadersSchema = z.object({
     .optional()
     .transform((arr) =>
       arr?.map((entry) => ({
+        // Despite its name this is the on/off state: 1 = text present, 0 = none
         columnNumber: z.coerce.number().int().parse(entry[0]),
       })),
     ),
 
   // Measurement Data
   MEASUREMENTVAR: z
-    .array(
-      z.tuple([
-        z.string(),
-        z.string(),
-        z.string().optional(),
-        z.string().optional(),
-      ]),
-    )
+    .array(z.array(z.string()).min(2))
     .optional()
     .transform((arr) => arr?.map((mv) => measurementVarSchema.parse(mv))),
 
@@ -604,6 +652,13 @@ const gefBaseHeadersSchema = z.object({
     .transform((arr) =>
       arr?.[0] ? reportCodeSchema.parse(arr[0]) : undefined,
     ),
+
+  // Names the report type in files from before GEF-CPT-Report 1.1.0, see
+  // getReportCode. Other files use it freely, so any value is allowed.
+  PROCEDURECODE: z
+    .array(z.array(z.string()))
+    .optional()
+    .transform((arr) => reportCodeSchema.safeParse(arr?.[0]).data),
 
   MEASUREMENTCODE: z
     .array(z.array(z.string()).min(1))
@@ -707,13 +762,19 @@ const gefDissHeadersSchema = gefBaseHeadersSchema.extend({
 
 export type GefDissHeaders = z.infer<typeof gefDissHeadersSchema>;
 
+const childIndexSchema = z.coerce.number().int().min(1).max(1500);
+
 // #CHILD= iIndex, sReference[, value, sUnit, sQuantity[, iQuantityNumber[, sExplanation]]]
 // Per GEF-CPT 1.1.0 spec section 2.6.8: iIndex and sReference are mandatory
 const childSchema = z
   .array(z.string().trim())
   .min(2)
-  .transform((arr) => {
-    const index = z.coerce.number().int().min(1).max(1500).parse(arr[0]);
+  .transform((arr, ctx) => {
+    const { data: index } = childIndexSchema.safeParse(arr[0]);
+    if (index === undefined) {
+      ctx.addIssue("The index must be a number from 1 to 1500");
+      return z.NEVER;
+    }
     const reference = arr[1] ?? "";
 
     // value, unit, and quantity form an optional group
@@ -746,6 +807,18 @@ const childSchema = z
 
 export type Child = z.infer<typeof childSchema>;
 
+/** Whether a #CHILD line can be read; the others get a warning */
+export function isValidChild(fields: Array<string>): boolean {
+  return childSchema.safeParse(fields).success;
+}
+
+const childrenSchema = z
+  .array(z.array(z.string()))
+  .optional()
+  .transform((arr) =>
+    arr?.filter(isValidChild).map((c) => childSchema.parse(c)),
+  );
+
 const gefCptHeadersSchema = gefBaseHeadersSchema.extend({
   COLUMNMINMAX: z
     .array(z.tuple([z.coerce.number(), z.coerce.number(), z.coerce.number()]))
@@ -754,15 +827,14 @@ const gefCptHeadersSchema = gefBaseHeadersSchema.extend({
       arr?.map(([columnNumber, min, max]) => ({ columnNumber, min, max })),
     ),
 
-  CHILD: z
-    .array(z.array(z.string()).min(2))
-    .optional()
-    .transform((arr) => arr?.map((c) => childSchema.parse(c))),
+  CHILD: childrenSchema,
 });
 
 export type GefCptHeaders = z.infer<typeof gefCptHeadersSchema>;
 
 const gefBoreHeadersSchema = gefBaseHeadersSchema.extend({
+  CHILD: childrenSchema,
+
   SPECIMENTEXT: z
     .array(z.array(z.string()).min(2))
     .optional()
@@ -770,6 +842,18 @@ const gefBoreHeadersSchema = gefBaseHeadersSchema.extend({
 });
 
 export type GefBoreHeaders = z.infer<typeof gefBoreHeadersSchema>;
+
+/**
+ * The report type and version the file follows. Older files give it in
+ * #PROCEDURECODE, which can also name something else, such as "NEN5140".
+ */
+export function getReportCode({
+  REPORTCODE,
+  PROCEDURECODE,
+}: Partial<Pick<GefCptHeaders, "REPORTCODE" | "PROCEDURECODE">>) {
+  const isReport = /(cpt|diss|bore)-?report/i.test(PROCEDURECODE?.code ?? "");
+  return REPORTCODE ?? (isReport ? PROCEDURECODE : undefined);
+}
 
 /** Format Zod errors into user-friendly messages */
 const formatIssue = (issue: $ZodIssue) => {

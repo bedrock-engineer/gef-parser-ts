@@ -11,9 +11,48 @@ const QUANTITY_NUMBERS = {
   INCLINATION_NS: 9,
   INCLINATION_EW: 10,
   CORRECTED_DEPTH: 11,
+  INCLINATION_X: 21,
+  INCLINATION_Y: 22,
 } as const;
 
 const PRE_EXCAVATED_DEPTH_MEASUREMNTVAR_ID = 13;
+
+/**
+ * How to read a row's inclination from the vertical, in degrees: the resultant
+ * if the file has it, otherwise combined from a pair of perpendicular
+ * components (N-S and E-W, or X and Y). Null when the file has neither.
+ */
+function getInclinationReader(
+  columnInfo: Array<ColumnInfo>,
+): ((row: Record<string, number>) => number) | null {
+  const resultant = findColumnByQuantity(
+    columnInfo,
+    QUANTITY_NUMBERS.INCLINATION_RESULTANT,
+  );
+  if (resultant) {
+    return (row) => row[resultant.name] ?? 0;
+  }
+
+  const pairs = [
+    [QUANTITY_NUMBERS.INCLINATION_NS, QUANTITY_NUMBERS.INCLINATION_EW],
+    [QUANTITY_NUMBERS.INCLINATION_X, QUANTITY_NUMBERS.INCLINATION_Y],
+  ] as const;
+  for (const [a, b] of pairs) {
+    const colA = findColumnByQuantity(columnInfo, a);
+    const colB = findColumnByQuantity(columnInfo, b);
+    if (colA && colB) {
+      const tan = (degrees: number) => Math.tan((degrees * Math.PI) / 180);
+      return (row) =>
+        (Math.atan(
+          Math.hypot(tan(row[colA.name] ?? 0), tan(row[colB.name] ?? 0)),
+        ) *
+          180) /
+        Math.PI;
+    }
+  }
+
+  return null;
+}
 
 /**
  * Calculate true depth (corrected for inclination) from penetration length
@@ -22,6 +61,8 @@ const PRE_EXCAVATED_DEPTH_MEASUREMNTVAR_ID = 13;
  * - If depth column (quantity 11) exists, use it directly
  * - If inclination exists, calculate: depth = cumsum(cos(inclination) * delta_penetration)
  * - Otherwise, depth = penetration length (no correction)
+ *
+ * A row without a value for its depth or length gets no trueDepth.
  */
 function calculateTrueDepth(
   data: Array<Record<string, number>>,
@@ -35,10 +76,7 @@ function calculateTrueDepth(
 
   if (correctedDepthCol) {
     // Already have corrected depth, add as 'trueDepth' alias
-    return data.map((row) => ({
-      ...row,
-      trueDepth: Math.abs(row[correctedDepthCol.name] ?? 0),
-    }));
+    return data.map((row) => withDepthFrom(row, correctedDepthCol.name));
   }
 
   // Find penetration length and inclination columns
@@ -46,10 +84,7 @@ function calculateTrueDepth(
     columnInfo,
     QUANTITY_NUMBERS.PENETRATION_LENGTH,
   );
-  const inclinationCol = findColumnByQuantity(
-    columnInfo,
-    QUANTITY_NUMBERS.INCLINATION_RESULTANT,
-  );
+  const readInclination = getInclinationReader(columnInfo);
 
   if (!penetrationCol) {
     // No penetration length, can't calculate
@@ -58,48 +93,45 @@ function calculateTrueDepth(
 
   const penetrationKey = penetrationCol.name;
 
-  if (!inclinationCol) {
+  if (!readInclination) {
     // No inclination data, true depth = penetration length
-    return data.map((row) => ({
-      ...row,
-      trueDepth: Math.abs(row[penetrationKey] ?? 0),
-    }));
+    return data.map((row) => withDepthFrom(row, penetrationKey));
   }
-
-  const inclinationKey = inclinationCol.name;
 
   // Calculate corrected depth using inclination
   // depth_i = sum(cos(inclination_j) * (penetration_j - penetration_{j-1}))
-  const result: Array<Record<string, number>> = [];
   let cumulativeDepth = 0;
+  // Of the last row that has a length
+  let previousPenetration: number | null = null;
 
-  for (let i = 0; i < data.length; i++) {
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const row = data[i]!;
-    const penetration = row[penetrationKey] ?? 0;
-    const inclinationDeg = row[inclinationKey] ?? 0;
-
-    if (i === 0) {
-      // First row: depth = penetration length
-      cumulativeDepth = Math.abs(penetration);
-    } else {
-      const prevPenetration = data[i - 1]?.[penetrationKey] ?? 0;
-      const deltaPenetration = Math.abs(penetration - prevPenetration);
-
-      // Convert degrees to radians and apply cosine correction
-      const correctionFactor = Math.cos((inclinationDeg * Math.PI) / 180);
-      const correctedDelta = correctionFactor * deltaPenetration;
-
-      cumulativeDepth += correctedDelta;
+  return data.map((row) => {
+    const penetration = row[penetrationKey] ?? null;
+    if (penetration === null) {
+      return row;
     }
 
-    result.push({
-      ...row,
-      trueDepth: cumulativeDepth,
-    });
-  }
+    if (previousPenetration === null) {
+      // First length: depth = penetration length
+      cumulativeDepth = Math.abs(penetration);
+    } else {
+      // Convert degrees to radians and apply cosine correction
+      const correctionFactor = Math.cos((readInclination(row) * Math.PI) / 180);
+      cumulativeDepth +=
+        correctionFactor * Math.abs(penetration - previousPenetration);
+    }
+    previousPenetration = penetration;
 
-  return result;
+    return { ...row, trueDepth: cumulativeDepth };
+  });
+}
+
+/** The row with a column as its trueDepth, if it has a value for that column */
+function withDepthFrom(
+  row: Record<string, number>,
+  column: string,
+): Record<string, number> {
+  const depth = row[column] ?? null;
+  return depth === null ? row : { ...row, trueDepth: Math.abs(depth) };
 }
 
 /**

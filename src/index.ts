@@ -25,6 +25,11 @@ export type {
 export type { GefCptData, PreExcavationLayer } from "./gef-cpt.js";
 export type { CptRow } from "./depth-correction.js";
 export type { GefBoreData, BoreLayer, BoreSpecimen } from "./gef-bore.js";
+export type {
+  BoreCode,
+  BoreColor,
+  BoreLayerDetails,
+} from "./gef-bore-decode.js";
 export type { GefDissData, DissRow } from "./gef-diss.js";
 
 // Header/schema types
