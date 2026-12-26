@@ -157,6 +157,7 @@ const DINO_CODES = indexCodes([
   ["trend", dino.DINO_TRENDS],
   ["pedology", dino.DINO_PEDOLOGY],
   ["geologicalInterpretation", dino.DINO_GEOLOGICAL_INTERPRETATIONS],
+  ["formation", dino.DINO_STRATIGRAPHIC_UNITS],
 ]);
 
 // Munsell colour, e.g. "10YR5/6"

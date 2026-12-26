@@ -929,12 +929,18 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
     assert.equal(decodeBoreCode('Lst'), 'Leem, siltig');
   });
 
-  test('DINO codes only clash with ours for PL and ST, where ours win', () => {
+  test('members of a formation', () => {
+    assert.deepEqual(decodeBoreLayer(['Zs1', 'BECA']).details.formations, [
+      { code: 'BECA', kind: 'formation', text: 'Laagpakket van Caberg' },
+    ]);
+  });
+
+  test('DINO codes only clash for PL and ST, where ours win, and WG among themselves', () => {
     const clashes = Object.values(dinoCodes)
       .flatMap((table) => Object.entries(table))
       .filter(([code, text]) => decodeBoreLayer(['Z', code]).soilText !== `zand, ${text}`)
       .map(([code]) => code);
-    assert.deepEqual(clashes.sort(), ['PL', 'ST']);
+    assert.deepEqual(clashes.sort(), ['PL', 'ST', 'WG']);
   });
 
   test('only four codes mean something else in another table', () => {
