@@ -155,7 +155,7 @@ export const boreMeasurementTextVariables: Record<
 
   // Tabel 2.13 of the spec calls this "Locaal referentiesysteem", but par.
   // 2.2.2.5, par. 2.2.4.4 and all its examples use 9 for the fixed level and 8
-  // for the local reference system
+  // for the local reference system, as do files from DINO
   9: {
     description: "Vast horizontaal niveau",
     category: "reference_system",

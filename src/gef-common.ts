@@ -81,8 +81,7 @@ export interface ProcessedElevation {
   /**
    * Description of the file's own reference level when the height system is
    * the local reference system (00000), e.g. "Site datum +5.00m above MSL".
-   * From #MEASUREMENTTEXT 8. BORE files without it fall back to 9, because
-   * Tabel 2.13 of the BORE spec lists the local reference system there.
+   * From #MEASUREMENTTEXT 8.
    */
   localReference: string | undefined;
   /** Null when the #ZID code is not a known height system */
@@ -450,10 +449,9 @@ export function processCommonFields(
   let elevation: ProcessedElevation | null = null;
   if (headers.ZID) {
     const { code } = headers.ZID;
-    const findText = (id: number) =>
-      headers.MEASUREMENTTEXT?.find((mt) => mt.id === id);
-    const localReferenceText =
-      findText(8) ?? (fileType === "BORE" ? findText(9) : undefined);
+    const localReferenceText = headers.MEASUREMENTTEXT?.find(
+      (mt) => mt.id === 8,
+    );
     elevation = {
       localReference:
         code === "00000" && localReferenceText

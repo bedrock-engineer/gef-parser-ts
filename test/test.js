@@ -718,10 +718,10 @@ describe('BORE against the GEF-BORE-Report 1.0.0 spec', async () => {
     assert.equal(layer.soilCode, 'Ks3');
   });
 
-  test('local reference level is text 8, with 9 as fallback', async () => {
+  test('local reference level is text 8, not the fixed level of text 9', async () => {
     const local = content.replace(/#ZID.*/, '#ZID= 00000, 1.0');
     const without = await parseGefFile(local, 'zid.gef');
-    assert.ok(without.processed.elevation.localReference.startsWith('maaiveld'));
+    assert.equal(without.processed.elevation.localReference, undefined);
     const withText = await parseGefFile(
       local.replace('#EOH', '#MEASUREMENTTEXT= 8, putdeksel\n#EOH'),
       'zid.gef',
