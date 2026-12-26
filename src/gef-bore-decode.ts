@@ -32,8 +32,8 @@ import {
 
 // Decoding of GEF-BORE layer codes, in steps:
 //   1. look each code up once, which gives its kind and text (findBoreCode)
-//   2. combine codes that belong together: colours (combineColors)
-//   3. from that, write the sentence and group the codes by meaning
+//   2. from that, write the sentence and group the codes by meaning, taking
+//      successive colour codes together (decodeCodes)
 
 // =============================================================================
 // Step 1: codes
@@ -68,8 +68,6 @@ export interface BoreCode {
   kind: BoreCodeKind;
   /** Dutch text, e.g. "met kleilagen" */
   text: string;
-  /** Other meanings of the same code, which lost to this one */
-  alternatives?: Array<{ kind: BoreCodeKind; text: string }>;
 }
 
 /**
@@ -107,11 +105,8 @@ const CODE_TABLES: ReadonlyArray<
 const CODE_INDEX = new Map<string, BoreCode>();
 for (const [kind, table] of CODE_TABLES) {
   for (const [code, text] of Object.entries(table)) {
-    const winner = CODE_INDEX.get(code);
-    if (!winner) {
+    if (!CODE_INDEX.has(code)) {
       CODE_INDEX.set(code, { code, kind, text });
-    } else if (winner.text !== text) {
-      winner.alternatives = [...(winner.alternatives ?? []), { kind, text }];
     }
   }
 }
@@ -124,7 +119,7 @@ const MUNSELL_PATTERN = /^\d+(\.\d+)?[A-Z]{1,2}\d+(\.\d+)?\/\d+(\.\d+)?$/;
  * tables, NEN 5104 soil codes composed from their parts ("Ks1h3") and Munsell
  * colours. Undefined when the code is none of these.
  */
-export function findBoreCode(code: string): BoreCode | undefined {
+function findBoreCode(code: string): BoreCode | undefined {
   const known = CODE_INDEX.get(code);
   if (known) {
     return known;
@@ -212,7 +207,7 @@ function isCodeField(field: string): boolean {
 }
 
 // =============================================================================
-// Step 2: colours
+// Step 2: layers
 // =============================================================================
 
 /**
@@ -232,70 +227,6 @@ export interface BoreColor {
   text: string;
 }
 
-type LayerPart =
-  | { type: "code"; text: string; code: BoreCode }
-  | { type: "color"; text: string; color: BoreColor }
-  | { type: "unknown"; text: string };
-
-// The order of these within a colour
-const COLOR_FIELDS = {
-  colorIntensity: "intensity",
-  secondaryColor: "secondary",
-  mainColor: "main",
-} as const;
-const COLOR_ORDER = ["intensity", "secondary", "main"] as const;
-
-/** Look up codes in order, and join successive colour codes into one colour */
-function decodeCodes(codes: Array<string>): Array<LayerPart> {
-  const parts: Array<LayerPart> = [];
-  let open: BoreColor | null = null; // colour that can still be extended
-
-  for (const rawCode of codes) {
-    const found = findBoreCodeAnyCase(rawCode);
-    if (!found) {
-      parts.push({ type: "unknown", text: rawCode });
-      open = null;
-      continue;
-    }
-
-    const { code, kind, text } = found;
-    if (kind === "munsellColor") {
-      const color = { munsell: code, text };
-      parts.push({ type: "color", text, color });
-      open = null;
-      continue;
-    }
-    if (!(kind in COLOR_FIELDS)) {
-      parts.push({ type: "code", text, code: found });
-      open = null;
-      continue;
-    }
-
-    const field = COLOR_FIELDS[kind as keyof typeof COLOR_FIELDS];
-    const last = parts.at(-1);
-    // A colour takes another code only if that comes later in the order
-    if (
-      open &&
-      last &&
-      COLOR_ORDER.slice(COLOR_ORDER.indexOf(field)).every((f) => !open?.[f])
-    ) {
-      open[field] = code;
-      // The text of a second colour ends in a hyphen: "bruin-" + "geel"
-      open.text += (open.text.endsWith("-") ? "" : " ") + text;
-      last.text = open.text;
-    } else {
-      open = { [field]: code, text };
-      parts.push({ type: "color", text, color: open });
-    }
-  }
-
-  return parts;
-}
-
-// =============================================================================
-// Step 3: layers
-// =============================================================================
-
 /** The codes of a layer after its soil code, grouped by meaning */
 export interface BoreLayerDetails {
   colors: Array<BoreColor>;
@@ -307,7 +238,7 @@ export interface BoreLayerDetails {
   unknown: Array<string>;
 }
 
-export interface DecodedBoreLayer {
+interface DecodedBoreLayer {
   soilCode: string;
   additionalCodes: Array<string>;
   soil: SoilCode;
@@ -330,19 +261,72 @@ function findSoilText(lithology: string): string | undefined {
   return soil.main ? composeSoilText(soil) : undefined;
 }
 
-function decode([first = "", ...rest]: Array<string>): {
+/**
+ * Decode a layer's codes in order. The text and the details are built together,
+ * because successive colour codes form one colour in both.
+ */
+function decodeCodes(codes: Array<string>): {
   text: string;
-  parts: Array<LayerPart>;
+  details: BoreLayerDetails;
 } {
-  const soilText = findSoilText(first);
-  const parts = decodeCodes(
-    soilText === undefined && first ? [first, ...rest] : rest,
-  );
-  const texts = parts.map((part) => part.text);
-  return {
-    text: (soilText === undefined ? texts : [soilText, ...texts]).join(", "),
-    parts,
+  const details: BoreLayerDetails = {
+    colors: [],
+    formations: [],
+    other: [],
+    unknown: [],
   };
+  const texts: Array<string> = [];
+
+  const soilText = findSoilText(codes[0] ?? "");
+  if (soilText !== undefined) {
+    texts.push(soilText);
+  }
+  const found = codes
+    .slice(soilText === undefined ? 0 : 1)
+    .map(
+      (code) => findBoreCodeAnyCase(code) ?? { code, kind: null, text: code },
+    );
+
+  let i = 0;
+  const take = (kind: BoreCodeKind) =>
+    found[i]?.kind === kind ? found[i++] : undefined;
+
+  while (i < found.length) {
+    const intensity = take("colorIntensity");
+    const secondary = take("secondaryColor");
+    const main = take("mainColor");
+    if (intensity ?? secondary ?? main) {
+      // The text of a second colour ends in a hyphen: "bruin-" + "geel"
+      const hue = (secondary?.text ?? "") + (main?.text ?? "");
+      const color = {
+        intensity: intensity?.code,
+        secondary: secondary?.code,
+        main: main?.code,
+        text: [intensity?.text, hue].filter(Boolean).join(" "),
+      };
+      details.colors.push(color);
+      texts.push(color.text);
+      continue;
+    }
+
+    const item = found[i++];
+    if (!item) {
+      break;
+    }
+    const { code, kind, text } = item;
+    texts.push(text);
+    if (kind === null) {
+      details.unknown.push(code);
+    } else if (kind === "munsellColor") {
+      details.colors.push({ munsell: code, text });
+    } else if (kind === "formation") {
+      details.formations.push({ code, kind, text });
+    } else {
+      details.other.push({ code, kind, text });
+    }
+  }
+
+  return { text: texts.join(", "), details };
 }
 
 /**
@@ -355,27 +339,9 @@ export function decodeBoreLayer(fields: Array<string>): DecodedBoreLayer {
   const additionalCodes = filledIn.filter((field) => isCodeField(field));
   const remarks = filledIn.filter((field) => !isCodeField(field));
 
-  const { text, parts } = decode(
+  const { text, details } = decodeCodes(
     [soilCode, ...additionalCodes].flatMap(splitCodes),
   );
-
-  const details: BoreLayerDetails = {
-    colors: [],
-    formations: [],
-    other: [],
-    unknown: [],
-  };
-  for (const part of parts) {
-    if (part.type === "color") {
-      details.colors.push(part.color);
-    } else if (part.type === "unknown") {
-      details.unknown.push(part.text);
-    } else if (part.code.kind === "formation") {
-      details.formations.push(part.code);
-    } else {
-      details.other.push(part.code);
-    }
-  }
 
   return {
     soilCode,
@@ -393,7 +359,7 @@ export function decodeBoreLayer(fields: Array<string>): DecodedBoreLayer {
  * `SoilCode` (from `parseSoilCode` or `parseSoilDescription`).
  */
 export function describeSoilCode(soil: SoilCode): string {
-  return decode([soil.lithology, ...soil.qualifiers]).text;
+  return decodeCodes([soil.lithology, ...soil.qualifiers]).text;
 }
 
 /**

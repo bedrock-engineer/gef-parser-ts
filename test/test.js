@@ -13,7 +13,8 @@ import initGefFileToMap from '../dist/wasm/gef_file_to_map.js';
 // Import the parser
 import { parseGefFile } from '../dist/index.js';
 import * as boreCodes from '../dist/bore-codes.js';
-import { parseSoilCode, parseSoilDescription, decodeBoreCode, decodeBoreLayer, describeSoilCode, findBoreCode, getSoilCodeFromDescription, NEN5104_SOIL_CODES } from '../dist/bore-codes.js';
+import { decodeBoreLayer } from '../dist/gef-bore-decode.js';
+import { parseSoilCode, parseSoilDescription, decodeBoreCode, describeSoilCode, getSoilCodeFromDescription, NEN5104_SOIL_CODES } from '../dist/bore-codes.js';
 
 // Initialize WASM with the file buffer (for Node.js)
 const wasmPath = join(__dirname, '../dist/wasm/gef_file_to_map_bg.wasm');
@@ -565,13 +566,13 @@ describe('GEF syntax shared by all file types (example_cpt.gef variants)', async
   test('missing compulsory items and a wrong LASTSCAN give warnings', async () => {
     const cpt = await small(['#LASTSCAN= 5'], ['1 2 3']);
     const missing = cpt.warnings
-      .filter((w) => w.type === 'missingHeader')
+      .filter((w) => w.type === 'missingRequiredItem')
       .map((w) => w.header);
     for (const header of ['COMPANYID', 'FILEDATE', 'FILEOWNER', 'PROJECTID', 'TESTID']) {
       assert.ok(missing.includes(header), header);
     }
     assert.ok(!missing.includes('LASTSCAN'));
-    assert.ok(cpt.warnings.some((w) => w.type === 'missingMeasurementText' && w.id === 9));
+    assert.ok(cpt.warnings.some((w) => w.type === 'missingRequiredItem' && w.header === 'MEASUREMENTTEXT' && w.id === 9));
     const scans = cpt.warnings.find((w) => w.type === 'scanCountMismatch');
     assert.deepEqual([scans.declared, scans.actual], [5, 1]);
   });
@@ -593,7 +594,7 @@ describe('GEF syntax shared by all file types (example_cpt.gef variants)', async
     assert.equal(cpt.processed.reportCode, 'GEF-CPT-Report v1.0.0');
     assert.ok(!cpt.warnings.some((w) => w.header === 'REPORTCODE'));
     // Only compulsory from 1.1.0 on
-    assert.ok(!cpt.warnings.some((w) => w.type === 'missingMeasurementText'));
+    assert.ok(!cpt.warnings.some((w) => w.header === 'MEASUREMENTTEXT'));
   });
 
   test('PROCEDURECODE decides when there is no REPORTCODE, else it is ignored', async () => {
@@ -750,8 +751,9 @@ describe('BORE against the GEF-BORE-Report 1.0.0 spec', async () => {
         'nen.gef',
       );
       return file.warnings
-        .filter((w) => w.type === 'missingMeasurementText')
-        .map((w) => w.id);
+        .filter((w) => w.header === 'MEASUREMENTTEXT')
+        .map((w) => w.id)
+        .sort((a, b) => a - b);
     };
     assert.deepEqual(await ids('NEN5104, 1, 0, 0'), [3, 5, 6, 9, 13, 16, 31]);
     assert.deepEqual(await ids('Onbekend'), [9]);
@@ -793,10 +795,10 @@ describe('DISS against the GEF-DISS-Report 1.0.0 spec', async () => {
       ),
     );
     assert.deepEqual(quantities(diss), [21, 2, 6]);
-    assert.ok(diss.warnings.some((w) => w.type === 'missingHeader' && w.header === 'PARENT'));
-    const ids = (type) => diss.warnings.filter((w) => w.type === type).map((w) => w.id);
-    assert.deepEqual(ids('missingMeasurementText'), [4, 5, 6, 9]);
-    assert.deepEqual(ids('missingMeasurementVar'), [1, 3, 12, 13]);
+    assert.ok(diss.warnings.some((w) => w.type === 'missingRequiredItem' && w.header === 'PARENT'));
+    const ids = (header) => diss.warnings.filter((w) => w.header === header).map((w) => w.id);
+    assert.deepEqual(ids('MEASUREMENTTEXT'), [4, 5, 6, 9]);
+    assert.deepEqual(ids('MEASUREMENTVAR'), [1, 3, 12, 13]);
   });
 
   test('COLUMNMINMAX is checked and text codes are decoded', async () => {
@@ -839,9 +841,8 @@ describe('CPT extension detection (BRO or Belgian)', () => {
     }
   });
 
-  test('the version decides when 130 is the only extension field', async () => {
+  test('130 on its own is Belgian: a BRO file always has other BRO fields', async () => {
     assert.equal((await parseCpt('1,1,2', [var130])).processed.extension, 'belgian');
-    assert.equal((await parseCpt('1,1,3', [var130])).processed.extension, 'bro');
   });
 
   test('a file without extension fields is standard', async () => {
@@ -895,19 +896,20 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
     assert.equal(details.colors[2].munsell, '10YR5/6');
   });
 
-  test('the spec wins over our added formations, which stay as alternative', () => {
+  test('the spec wins over our added formations', () => {
     assert.equal(decodeBoreCode('Zs1 BE'), 'Zand, zwak siltig, beton');
-    assert.deepEqual(findBoreCode('BE').alternatives, [
-      { kind: 'formation', text: 'Formatie van Beegden' },
-    ]);
   });
 
-  test('only those four codes have more than one meaning', () => {
-    const codes = Object.values(boreCodes)
-      .filter((table) => typeof table === 'object')
-      .flatMap((table) => Object.keys(table));
-    const ambiguous = codes.filter((code) => findBoreCode(code)?.alternatives);
-    assert.deepEqual([...new Set(ambiguous)].sort(), ['BE', 'BR', 'DO', 'GE']);
+  test('only four codes mean something else in another table', () => {
+    const texts = {};
+    for (const table of Object.values(boreCodes)) {
+      if (typeof table !== 'object' || 'g' in table) continue; // not NEN5104_ADMIXTURES
+      for (const [code, text] of Object.entries(table)) {
+        (texts[code] ??= new Set()).add(text.toLowerCase());
+      }
+    }
+    const ambiguous = Object.keys(texts).filter((code) => /[A-Z]/.test(code) && texts[code].size > 1);
+    assert.deepEqual(ambiguous.sort(), ['BE', 'BR', 'DO', 'GE']);
   });
 
   test('empty layer', () => {

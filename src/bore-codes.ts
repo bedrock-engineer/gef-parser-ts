@@ -1,17 +1,4 @@
-export {
-  decodeBoreCode,
-  decodeBoreLayer,
-  describeSoilCode,
-  findBoreCode,
-} from "./gef-bore-decode.js";
-
-export type {
-  BoreCode,
-  BoreCodeKind,
-  BoreColor,
-  BoreLayerDetails,
-  DecodedBoreLayer,
-} from "./gef-bore-decode.js";
+export { decodeBoreCode, describeSoilCode } from "./gef-bore-decode.js";
 
 export {
   parseSoilCode,
@@ -24,7 +11,6 @@ export {
   NON_STANDARD_SOIL_CODES,
   ADDITIONAL_SOIL_CODES,
   SECONDARY_COLORS,
-  COLOR_INTENSITIES,
   MAIN_COLORS,
   SAND_MEDIAN_CLASSES,
   SAND_SPREAD,

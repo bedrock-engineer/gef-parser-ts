@@ -570,15 +570,13 @@ const gefBaseHeadersSchema = z.object({
         return ",";
       }
       // Empty means whitespace: treat as not given
-      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-      return values[0] || undefined;
+      return values[0] === "" ? undefined : values[0];
     }),
 
   RECORDSEPARATOR: z
     .array(stringArray)
     .optional()
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-    .transform((arr) => arr?.[0]?.[0] || undefined),
+    .transform((arr) => (arr?.[0]?.[0] === "" ? undefined : arr?.[0]?.[0])),
 
   COLUMNINFO: z
     .array(z.array(z.string()).min(3))

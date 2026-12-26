@@ -1,45 +1,20 @@
 // -- Common header warnings --
 
-/** Headers that are compulsory for at least one report type */
-export type RequiredHeader =
-  | "ZID"
-  | "XYID"
-  | "GEFID"
-  | "COLUMN"
-  | "COLUMNINFO"
-  | "COLUMNTEXT"
-  | "COLUMNSEPARATOR"
-  | "RECORDSEPARATOR"
-  | "COMPANYID"
-  | "FILEDATE"
-  | "FILEOWNER"
-  | "LASTSCAN"
-  | "MEASUREMENTCODE"
-  | "PARENT"
-  | "PROJECTID"
-  | "REPORTCODE"
-  | "TESTID";
-
 interface MissingHeaderWarning {
   type: "missingHeader";
-  header: RequiredHeader;
+  header: "ZID" | "XYID";
   filename: string;
 }
 
-/** A #MEASUREMENTTEXT that the report type makes compulsory is missing */
-interface MissingMeasurementTextWarning {
-  type: "missingMeasurementText";
+/** An item that the report type makes compulsory is missing */
+interface MissingRequiredItemWarning {
+  type: "missingRequiredItem";
   filename: string;
-  id: number;
-  description: string;
-}
-
-/** A #MEASUREMENTVAR that the report type makes compulsory is missing */
-interface MissingMeasurementVarWarning {
-  type: "missingMeasurementVar";
-  filename: string;
-  id: number;
-  description: string;
+  /** Header name, e.g. "COMPANYID" */
+  header: string;
+  /** Which #MEASUREMENTTEXT or #MEASUREMENTVAR, and what it holds */
+  id: number | undefined;
+  description: string | undefined;
 }
 
 /** #LASTSCAN does not match the number of records in the data block */
@@ -155,8 +130,7 @@ interface ColumnMinMaxExceededWarning {
 
 export type GefWarning =
   | MissingHeaderWarning
-  | MissingMeasurementTextWarning
-  | MissingMeasurementVarWarning
+  | MissingRequiredItemWarning
   | ScanCountMismatchWarning
   | UnknownHeightSystemWarning
   | UnknownCoordinateSystemWarning

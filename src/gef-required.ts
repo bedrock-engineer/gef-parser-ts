@@ -1,160 +1,119 @@
-import type { GefFileType, GEFHeadersMap } from "./gef-common.js";
-import type { GefWarning, RequiredHeader } from "./gef-warnings.js";
+import type { GefFileType } from "./gef-common.js";
+import type {
+  GefBoreHeaders,
+  GefCptHeaders,
+  GefDissHeaders,
+} from "./gef-schemas.js";
+import type { GefWarning } from "./gef-warnings.js";
 
-interface RequiredItems {
-  headers: ReadonlyArray<RequiredHeader>;
-  /** #MEASUREMENTTEXT ids and what they hold */
-  texts: Readonly<Record<number, string>>;
-  /** #MEASUREMENTVAR ids and what they hold */
-  variables: Readonly<Record<number, string>>;
+type Headers = Partial<GefCptHeaders & GefBoreHeaders & GefDissHeaders>;
+
+interface RequiredItem {
+  header: keyof Headers;
+  /** For #MEASUREMENTTEXT and #MEASUREMENTVAR: which one, and what it holds */
+  id?: number;
+  description?: string;
+  /** Only required when this holds */
+  when?: (headers: Headers) => boolean;
 }
+
+// GEF-CPT-Report 1.1.0 made the fixed horizontal level compulsory
+const isCpt11 = ({ REPORTCODE, PROCEDURECODE }: Headers) => {
+  const { major = 0, minor = 0 } = REPORTCODE ?? PROCEDURECODE ?? {};
+  return major > 1 || (major === 1 && minor >= 1);
+};
+
+const isNen5104 = ({ MEASUREMENTCODE }: Headers) =>
+  /NEN\s*5104/i.test(MEASUREMENTCODE?.code ?? "");
+
+const text = (
+  id: number,
+  description: string,
+  when?: RequiredItem["when"],
+): RequiredItem => ({ header: "MEASUREMENTTEXT", id, description, when });
+
+const variable = (id: number, description: string): RequiredItem => ({
+  header: "MEASUREMENTVAR",
+  id,
+  description,
+});
 
 // ZID and XYID are left out: they have checks of their own, for every file type.
-const COMMON_HEADERS = [
-  "GEFID",
-  "COLUMN",
-  "COLUMNINFO",
-  "COMPANYID",
-  "FILEDATE",
-  "FILEOWNER",
-  "LASTSCAN",
-  "PROJECTID",
-  "REPORTCODE",
-  "TESTID",
-] as const;
+const COMMON: ReadonlyArray<RequiredItem> = [
+  { header: "GEFID" },
+  { header: "COLUMN" },
+  { header: "COLUMNINFO" },
+  { header: "COMPANYID" },
+  { header: "FILEDATE" },
+  { header: "FILEOWNER" },
+  { header: "LASTSCAN" },
+  { header: "PROJECTID" },
+  { header: "TESTID" },
+  {
+    header: "REPORTCODE",
+    // GEF-CPT-Report 1.0.0 used #PROCEDURECODE for this
+    when: ({ PROCEDURECODE }) => !PROCEDURECODE,
+  },
+];
 
 /** Compulsory items per report type (the bold items in the GEF specs) */
-const REQUIRED: Record<GefFileType, RequiredItems> = {
-  // GEF-CPT-Report 1.0.0, section 3.1
-  CPT: { headers: COMMON_HEADERS, texts: {}, variables: {} },
+const REQUIRED: Record<GefFileType, ReadonlyArray<RequiredItem>> = {
+  // GEF-CPT-Report, section 3.1
+  CPT: [...COMMON, text(9, "Fixed horizontal level", isCpt11)],
   // GEF-DISS-Report 1.0.0, section 3.1
-  DISS: {
-    headers: [...COMMON_HEADERS, "PARENT"],
-    texts: {
-      4: "Cone type and serial number",
-      5: "Mass and geometry of probe apparatus, including anchoring",
-      6: "Applied standard, including class",
-      9: "Fixed horizontal level",
-    },
-    variables: {
-      1: "Nominal surface area of cone tip",
-      3: "Net surface area quotient of cone tip",
-      12: "Type of cone penetration test",
-      13: "Pre-excavated depth",
-    },
-  },
-  // GEF-BORE-Report 1.0.0, Tabel 2.1
-  BORE: {
-    headers: [
-      ...COMMON_HEADERS,
-      "COLUMNTEXT",
-      "COLUMNSEPARATOR",
-      "RECORDSEPARATOR",
-      "MEASUREMENTCODE",
-    ],
-    texts: { 9: "Fixed horizontal level" },
-    variables: {},
-  },
+  DISS: [
+    ...COMMON,
+    { header: "PARENT" },
+    text(4, "Cone type and serial number"),
+    text(5, "Mass and geometry of probe apparatus, including anchoring"),
+    text(6, "Applied standard, including class"),
+    text(9, "Fixed horizontal level"),
+    variable(1, "Nominal surface area of cone tip"),
+    variable(3, "Net surface area quotient of cone tip"),
+    variable(12, "Type of cone penetration test"),
+    variable(13, "Pre-excavated depth"),
+  ],
+  // GEF-BORE-Report 1.0.0, Tabel 2.1 and (under NEN 5104) Tabel 2.3
+  BORE: [
+    ...COMMON,
+    { header: "COLUMNTEXT" },
+    { header: "COLUMNSEPARATOR" },
+    { header: "RECORDSEPARATOR" },
+    { header: "MEASUREMENTCODE" },
+    text(9, "Fixed horizontal level"),
+    text(3, "Place name", isNen5104),
+    text(5, "Date of borehole description", isNen5104),
+    text(6, "Person who described the layers", isNen5104),
+    text(13, "Drilling company", isNen5104),
+    text(16, "Date of drilling", isNen5104),
+    text(31, "Drilling method", isNen5104),
+  ],
 };
-
-/** GEF-CPT-Report 1.1.0 made the fixed horizontal level compulsory */
-const CPT_1_1_TEXTS = { 9: "Fixed horizontal level" };
-
-/** GEF-BORE-Report 1.0.0, Tabel 2.3: also compulsory under NEN 5104 */
-const BORE_NEN5104_TEXTS = {
-  3: "Place name",
-  5: "Date of borehole description",
-  6: "Person who described the layers",
-  13: "Drilling company",
-  16: "Date of drilling",
-  31: "Drilling method",
-};
-
-function getRequiredTexts(
-  fileType: GefFileType,
-  headersMap: GEFHeadersMap,
-): Readonly<Record<number, string>> {
-  const { texts } = REQUIRED[fileType];
-
-  if (fileType === "CPT") {
-    const [, major, minor] =
-      headersMap.get("REPORTCODE")?.[0] ??
-      headersMap.get("PROCEDURECODE")?.[0] ??
-      [];
-    const isAtLeast11 =
-      Number(major) > 1 || (Number(major) === 1 && Number(minor) >= 1);
-    return isAtLeast11 ? CPT_1_1_TEXTS : texts;
-  }
-
-  if (fileType === "BORE") {
-    const measurementCode = headersMap.get("MEASUREMENTCODE")?.[0]?.[0] ?? "";
-    return /NEN\s*5104/i.test(measurementCode)
-      ? { ...texts, ...BORE_NEN5104_TEXTS }
-      : texts;
-  }
-
-  return texts;
-}
-
-function hasHeader(headersMap: GEFHeadersMap, header: string): boolean {
-  // "#COLUMNSEPARATOR= ," arrives as two empty values, so an entry with
-  // several values counts as filled in
-  return (
-    headersMap
-      .get(header)
-      ?.some((entry) => entry.length > 1 || (entry[0] ?? "").trim() !== "") ??
-    false
-  );
-}
-
-function getIds(headersMap: GEFHeadersMap, header: string): Set<number> {
-  return new Set(headersMap.get(header)?.map((entry) => Number(entry[0])));
-}
 
 /** Warn about each compulsory item of the file's report type that is missing */
 export function checkRequiredItems(
   filename: string,
   fileType: GefFileType,
-  headersMap: GEFHeadersMap,
+  headers: Headers,
 ): Array<GefWarning> {
-  const warnings: Array<GefWarning> = [];
-
-  for (const header of REQUIRED[fileType].headers) {
-    // Files from before GEF-CPT-Report 1.1.0 name their report type in
-    // #PROCEDURECODE
-    const isPresent =
-      hasHeader(headersMap, header) ||
-      (header === "REPORTCODE" && hasHeader(headersMap, "PROCEDURECODE"));
-    if (!isPresent) {
-      warnings.push({ type: "missingHeader", header, filename });
+  const isPresent = ({ header, id }: RequiredItem) => {
+    if (id === undefined) {
+      return headers[header] !== undefined && headers[header] !== "";
     }
-  }
+    const items =
+      header === "MEASUREMENTTEXT"
+        ? headers.MEASUREMENTTEXT
+        : headers.MEASUREMENTVAR;
+    return items?.some((item) => item.id === id) ?? false;
+  };
 
-  const textIds = getIds(headersMap, "MEASUREMENTTEXT");
-  const texts = getRequiredTexts(fileType, headersMap);
-  for (const [id, description] of Object.entries(texts)) {
-    if (!textIds.has(Number(id))) {
-      warnings.push({
-        type: "missingMeasurementText",
-        filename,
-        id: Number(id),
-        description,
-      });
-    }
-  }
-
-  const variableIds = getIds(headersMap, "MEASUREMENTVAR");
-  const { variables } = REQUIRED[fileType];
-  for (const [id, description] of Object.entries(variables)) {
-    if (!variableIds.has(Number(id))) {
-      warnings.push({
-        type: "missingMeasurementVar",
-        filename,
-        id: Number(id),
-        description,
-      });
-    }
-  }
-
-  return warnings;
+  return REQUIRED[fileType]
+    .filter((item) => (item.when?.(headers) ?? true) && !isPresent(item))
+    .map(({ header, id, description }) => ({
+      type: "missingRequiredItem",
+      filename,
+      header,
+      id,
+      description,
+    }));
 }

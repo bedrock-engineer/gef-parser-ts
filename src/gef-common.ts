@@ -648,7 +648,7 @@ function generateCommonWarnings(
   headersMap: GEFHeadersMap,
   recordCount: number,
 ): Array<GefWarning> {
-  const warnings = checkRequiredItems(filename, fileType, headersMap);
+  const warnings = checkRequiredItems(filename, fileType, headers);
 
   if (headers.LASTSCAN !== undefined && headers.LASTSCAN !== recordCount) {
     warnings.push({
@@ -720,28 +720,20 @@ async function ensureWasmInitialized() {
 // The GEF spec escapes characters with a special meaning as "\,", "\#", "\="
 // and "\\". The WASM tokenizer splits on them regardless, so they pass through it
 // as private-use characters.
-const ESCAPABLE_CHARACTERS = ["\\", ",", "#", "="];
-const PLACEHOLDER_START = 0xe000;
+const PRIVATE_USE_START = 0xe000;
 
 function protectEscapes(content: string): string {
-  const headerEnd = content.search(/#\s*EOH\s*=/i);
-  const splitAt = headerEnd === -1 ? content.length : headerEnd;
+  const [header = ""] = content.split(/#\s*EOH\s*=/i, 1);
   return (
-    content
-      .slice(0, splitAt)
-      .replace(/\\([\\,#=])/g, (_, char: string) =>
-        String.fromCharCode(
-          PLACEHOLDER_START + ESCAPABLE_CHARACTERS.indexOf(char),
-        ),
-      ) + content.slice(splitAt)
+    header.replace(/\\([\\,#=])/g, (_, char: string) =>
+      String.fromCharCode(PRIVATE_USE_START + char.charCodeAt(0)),
+    ) + content.slice(header.length)
   );
 }
 
 function restoreEscapes(value: string): string {
-  return value.replace(
-    /[\ue000-\ue003]/g,
-    (char) =>
-      ESCAPABLE_CHARACTERS[char.charCodeAt(0) - PLACEHOLDER_START] ?? char,
+  return value.replace(/[\ue000-\ue07f]/g, (char) =>
+    String.fromCharCode(char.charCodeAt(0) - PRIVATE_USE_START),
   );
 }
 
