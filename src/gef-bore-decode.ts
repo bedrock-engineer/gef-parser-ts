@@ -29,6 +29,7 @@ import {
   type SoilAdmixture,
   type SoilCode,
 } from "./gef-bore-codes.js";
+import * as dino from "./gef-bore-dino-codes.js";
 
 // Decoding of GEF-BORE layer codes, in steps:
 //   1. look each code up once, which gives its kind and text (findBoreCode)
@@ -61,6 +62,21 @@ export type BoreCodeKind =
   | "anthropogenicAdmixture"
   | "layering"
   | "geologicalInterpretation"
+  | "coarseAdmixture"
+  | "sublayer"
+  | "sublayerThickness"
+  | "mottles"
+  | "sandVariegation"
+  | "gravelShape"
+  | "gravelKind"
+  | "plantRemains"
+  | "shells"
+  | "mineralContent"
+  | "neoformation"
+  | "admixture"
+  | "layerBoundary"
+  | "trend"
+  | "pedology"
   | "formation";
 
 export interface BoreCode {
@@ -72,7 +88,7 @@ export interface BoreCode {
 
 /**
  * Every code table with the kind of its codes. When a code is in more than one
- * table the first wins, so the spec's own tables precede our additions.
+ * table the first wins, so the tables of the spec precede those of DINO.
  */
 const CODE_TABLES: ReadonlyArray<
   readonly [BoreCodeKind, Readonly<Record<string, string>>]
@@ -100,6 +116,32 @@ const CODE_TABLES: ReadonlyArray<
   ["layering", LAYERING],
   ["geologicalInterpretation", GEOLOGICAL_INTERPRETATION],
   ["formation", STRATIGRAPHIC_UNITS],
+  ["soil", dino.DINO_SOILS],
+  ["coarseAdmixture", dino.DINO_COARSE_ADMIXTURES],
+  ["sublayer", dino.DINO_SUBLAYERS],
+  ["sublayerThickness", dino.DINO_SUBLAYER_THICKNESS],
+  ["mainColor", dino.DINO_MAIN_COLORS],
+  ["mottles", dino.DINO_MOTTLES],
+  ["sandMedian", dino.DINO_SAND_MEDIANS],
+  ["sandSpread", dino.DINO_SAND_SPREAD],
+  ["sandVariegation", dino.DINO_SAND_VARIEGATION],
+  ["gravelMedian", dino.DINO_GRAVEL_MEDIANS],
+  ["gravelFraction", dino.DINO_GRAVEL_FRACTIONS],
+  ["gravelShape", dino.DINO_GRAVEL_SHAPES],
+  ["gravelKind", dino.DINO_GRAVEL_KINDS],
+  ["peatAmorphosity", dino.DINO_PEAT_AMORPHOSITY],
+  ["sandCompaction", dino.DINO_SAND_COMPACTION],
+  ["plantRemains", dino.DINO_PLANT_REMAINS],
+  ["shells", dino.DINO_SHELLS],
+  ["mineralContent", dino.DINO_MINERALS],
+  ["neoformation", dino.DINO_NEOFORMATIONS],
+  ["admixture", dino.DINO_ADMIXTURES],
+  ["anthropogenicAdmixture", dino.DINO_ANTHROPOGENIC_ADMIXTURES],
+  ["layering", dino.DINO_LAYERING],
+  ["layerBoundary", dino.DINO_LAYER_BOUNDARIES],
+  ["trend", dino.DINO_TRENDS],
+  ["pedology", dino.DINO_PEDOLOGY],
+  ["geologicalInterpretation", dino.DINO_GEOLOGICAL_INTERPRETATIONS],
 ];
 
 const CODE_INDEX = new Map<string, BoreCode>();

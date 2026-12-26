@@ -236,7 +236,7 @@ export const MAIN_COLORS: Record<string, string> = {
   ...COLOR_INTENSITIES,
 };
 
-/** Table 2.21: Zandmediaanklasse, with our additions */
+/** Table 2.21: Zandmediaanklasse */
 export const SAND_MEDIAN_CLASSES: Record<string, string> = {
   ZUF: "uiterst fijn",
   ZZF: "zeer fijn",
@@ -244,16 +244,6 @@ export const SAND_MEDIAN_CLASSES: Record<string, string> = {
   ZMG: "matig grof",
   ZZG: "zeer grof",
   ZUG: "uiterst grof",
-  // Not in the spec, but DINO files have them. The text is how DINO writes them.
-  ZUFO: "uiterst fijn (O)",
-  ZZFO: "zeer fijn (O)",
-  ZMFO: "matig fijn (O)",
-  ZFC: "fijne categorie (O)",
-  ZMC: "midden categorie (O)",
-  ZGC: "grove categorie (O)",
-  ZMGO: "matig grof (O)",
-  ZZGO: "zeer grof (O)",
-  ZUGO: "uiterst grof (O)",
 };
 
 /** Table 2.22: Zandspreiding */

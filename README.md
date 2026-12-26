@@ -121,7 +121,7 @@ layer.soilText; // "Zand, zwak siltig, glauconietzand, met kleilagen, bruin-grij
 layer.details.colors; // [{ secondary: "TBR", main: "GR", text: "bruin-grijs" }]
 layer.details.formations; // [{ code: "KR", kind: "formation", text: "Formatie van Kreftenheye" }]
 layer.details.other; // remaining codes, each with a `kind` such as "layering"
-layer.details.unknown; // codes that are not in the GEF-BORE spec
+layer.details.unknown; // codes known from neither the GEF-BORE spec nor DINO
 layer.description; // the driller's free-text remark
 ```
 

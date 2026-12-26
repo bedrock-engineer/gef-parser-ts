@@ -14,6 +14,7 @@ import initGefFileToMap from '../dist/wasm/gef_file_to_map.js';
 import { parseGefFile } from '../dist/index.js';
 import * as boreCodes from '../dist/bore-codes.js';
 import { decodeBoreLayer } from '../dist/gef-bore-decode.js';
+import * as dinoCodes from '../dist/gef-bore-dino-codes.js';
 import { parseSoilCode, parseSoilDescription, decodeBoreCode, describeSoilCode, getSoilCodeFromDescription, NEN5104_SOIL_CODES } from '../dist/bore-codes.js';
 
 // Initialize WASM with the file buffer (for Node.js)
@@ -910,6 +911,28 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
     assert.equal(layer.details.other[0].kind, 'sandMedian');
     assert.deepEqual(layer.details.unknown, []);
     assert.equal(layer.remark, 'M250-800');
+  });
+
+  test('DINO codes, with their quantity', () => {
+    const layer = decodeBoreLayer(['Ks1', 'PL1', 'SLZ2', 'DTR3 FECX', 'BAG', 'BSE']);
+    assert.equal(
+      layer.soilText,
+      'Klei, zwak siltig, spoor plantenresten, weinig zandlagen, veel detritus, ' +
+        'ijzerconcreties, aan de basis grof, basis scherp',
+    );
+    assert.deepEqual(
+      layer.details.other.map((c) => c.kind),
+      ['plantRemains', 'sublayer', 'admixture', 'neoformation', 'trend', 'layerBoundary'],
+    );
+    assert.equal(decodeBoreCode('NBE VUS'), 'niet benoemd, vuursteen');
+  });
+
+  test('DINO codes only clash with ours for PL and ST, where ours win', () => {
+    const clashes = Object.values(dinoCodes)
+      .flatMap((table) => Object.entries(table))
+      .filter(([code, text]) => decodeBoreLayer(['Z', code]).soilText !== `zand, ${text}`)
+      .map(([code]) => code);
+    assert.deepEqual(clashes.sort(), ['PL', 'ST']);
   });
 
   test('only four codes mean something else in another table', () => {
