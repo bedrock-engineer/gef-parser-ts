@@ -814,3 +814,37 @@ describe('DISS against the GEF-DISS-Report 1.0.0 spec', async () => {
     assert.deepEqual(diss.warnings, []);
   });
 });
+
+describe('CPT extension detection (BRO or Belgian)', () => {
+  const parseCpt = (version, lines) =>
+    parseGefFile(
+      `#GEFID= 1,1,0\n#REPORTCODE= GEF-CPT-Report,${version}\n${lines.join('\n')}\n#EOH=\n`,
+      'ext.gef',
+    );
+  const var130 = '#MEASUREMENTVAR= 130, 10, -, x';
+
+  test('Belgian file with variable 130 is not taken for a BRO file', async () => {
+    const cpt = await parseCpt('1,1,2', [var130, '#MEASUREMENTTEXT= 135, x, y']);
+    assert.equal(cpt.processed.extension, 'belgian');
+    assert.equal(cpt.processed.measurements.indringing.value, 10);
+    assert.ok(Object.values(cpt.processed.texts).some((t) => t.metadata.id === 135));
+  });
+
+  test('BRO fields are decoded whatever version the file declares', async () => {
+    for (const version of ['1,1,0', '1,1,2', '1,1,3']) {
+      const cpt = await parseCpt(version, [var130, '#MEASUREMENTTEXT= 101, x, y']);
+      assert.equal(cpt.processed.extension, 'bro');
+      assert.equal(cpt.processed.measurements.coneDiameterBeforeTest.value, 10);
+    }
+  });
+
+  test('the version decides when 130 is the only extension field', async () => {
+    assert.equal((await parseCpt('1,1,2', [var130])).processed.extension, 'belgian');
+    assert.equal((await parseCpt('1,1,3', [var130])).processed.extension, 'bro');
+  });
+
+  test('a file without extension fields is standard', async () => {
+    const cpt = await parseCpt('1,1,2', ['#MEASUREMENTTEXT= 9, maaiveld']);
+    assert.equal(cpt.processed.extension, 'standard');
+  });
+});

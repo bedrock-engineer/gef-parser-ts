@@ -83,6 +83,7 @@ export function processCptMetadata(
   const extension = detectGefExtension(
     headers.MEASUREMENTTEXT?.map((mt) => mt.id),
     headers.MEASUREMENTVAR?.map((mv) => mv.id),
+    headers.REPORTCODE ?? headers.PROCEDURECODE,
   );
 
   const measurementVarMetadata =
@@ -230,34 +231,64 @@ export function parsePreExcavationLayers(
 export type Unit =
   "m" | "MPa" | "%" | "degrees" | "kN/m³" | "S/m" | "nT" | "°C" | "s" | "-";
 
+type SpecTable = Readonly<Record<number, unknown>>;
+
+/** Whether any id is in `table` but not in `otherTable` */
+function hasDistinctId(
+  ids: Array<number>,
+  table: SpecTable,
+  otherTable: SpecTable,
+): boolean {
+  return ids.some((id) => id in table && !(id in otherTable));
+}
+
 /**
- * Detect which GEF extension is used based on file headers
+ * Detect which GEF extension is used based on file headers.
+ *
+ * A file has BRO or Belgian (DOV) fields, never both, so any id that only one
+ * of them defines settles it. The declared version can't: BRO fields belong to
+ * GEF-CPT-Report 1.1.3, but plenty of files with BRO fields declare 1.1.2. It
+ * only decides when the file has nothing but ids that both define
+ * (#MEASUREMENTVAR 130).
  */
 export function detectGefExtension(
   measurementTextIds?: Array<number>,
   measurementVarIds?: Array<number>,
+  reportVersion?: { major: number; minor: number; patch: number },
 ): GefExtension {
   const textIds = measurementTextIds ?? [];
   const varIds = measurementVarIds ?? [];
 
-  // Dutch BRO fields (101-128) or VOTB fields (1100+)
-  const hasDutchTextIds = textIds.some(
-    (id) => (id >= 101 && id <= 128) || id >= 1100,
-  );
-  const hasDutchVarIds = varIds.some(
-    (id) => (id >= 101 && id <= 130) || id >= 1100,
-  );
-  if (hasDutchTextIds || hasDutchVarIds) {
+  if (
+    hasDistinctId(
+      textIds,
+      broMeasurementTextVariables,
+      belgianMeasurementTextVariables,
+    ) ||
+    hasDistinctId(varIds, broMeasurementVariables, belgianMeasurementVariables)
+  ) {
     return "bro";
   }
 
-  // Belgian DOV fields: MEASUREMENTTEXT (135-144), MEASUREMENTVAR (130-354)
-  const hasBelgianTextIds = textIds.some((id) => id >= 135 && id <= 144);
-  const hasBelgianVarIds = varIds.some(
-    (id) => (id >= 130 && id <= 158) || (id >= 200 && id <= 354),
-  );
-  if (hasBelgianTextIds || hasBelgianVarIds) {
+  if (
+    hasDistinctId(
+      textIds,
+      belgianMeasurementTextVariables,
+      broMeasurementTextVariables,
+    ) ||
+    hasDistinctId(varIds, belgianMeasurementVariables, broMeasurementVariables)
+  ) {
     return "belgian";
+  }
+
+  // VOTB fields (1100+)
+  if ([...textIds, ...varIds].some((id) => id >= 1100)) {
+    return "bro";
+  }
+
+  if (varIds.some((id) => id in belgianMeasurementVariables)) {
+    const { major, minor, patch } = reportVersion ?? {};
+    return major === 1 && minor === 1 && patch === 3 ? "bro" : "belgian";
   }
 
   return "standard";
