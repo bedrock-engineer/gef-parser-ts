@@ -4,6 +4,7 @@ import { decodeBoreLayer, type BoreLayerDetails } from "./gef-bore-decode.js";
 import {
   boreMeasurementTextVariables,
   boreMeasurementVariables,
+  SPECIMEN_CODES,
   type SpecimenCode,
 } from "./gef-bore-spec.js";
 import type {
@@ -11,7 +12,11 @@ import type {
   ProcessedMeasurement,
   ProcessedText,
 } from "./gef-common.js";
-import { processCommonFields, type GEFHeadersMap } from "./gef-common.js";
+import {
+  getTextValue,
+  processCommonFields,
+  type GEFHeadersMap,
+} from "./gef-common.js";
 import {
   getMeasurementTextKey,
   getMeasurementVarKey,
@@ -51,22 +56,16 @@ function findBoreMeasurementTextVariable(id: number) {
 /**
  * Decode a standardized code for a BORE measurement text variable
  */
-function decodeBoreMeasurementText(id: number, text: string): string {
-  const variable = findBoreMeasurementTextVariable(id);
-
-  if (!variable?.standardizedCodes) {
-    return text;
-  }
-
-  const code = variable.standardizedCodes.find(
-    (c) => c.code.toLowerCase() === text.trim().toLowerCase(),
-  );
-
-  if (code) {
-    return `${code.description} (${code.code})`;
-  }
-
-  return text;
+function decodeBoreMeasurementText(
+  text: MeasurementText,
+): Pick<ProcessedText, "value" | "decoded"> {
+  const codes = findBoreMeasurementTextVariable(text.id)?.standardizedCodes;
+  const value = getTextValue(text, codes);
+  const code = codes?.find((c) => c.code.toLowerCase() === value.toLowerCase());
+  return {
+    value,
+    decoded: code ? `${code.description} (${code.code})` : undefined,
+  };
 }
 
 // =============================================================================
@@ -150,10 +149,10 @@ function processBoreMeasurementText(
       );
 
       if (measurementVarKey) {
-        const decoded = decodeBoreMeasurementText(mt.id, mt.value);
+        const { value, decoded } = decodeBoreMeasurementText(mt);
         texts[measurementVarKey] = {
-          value: mt.value,
-          decoded: decoded !== mt.value ? decoded : undefined,
+          value,
+          decoded,
           metadata: {
             id: mt.id,
             category: textInfo.category,
@@ -373,10 +372,12 @@ export function parseGefBoreData(
         c.name.toLowerCase().includes("onderkant"),
     );
 
-    // Default to columns 0 and 1 if not found
-    const depthTop = columnValues[depthTopIdx >= 0 ? depthTopIdx : 0] ?? 0;
+    // Default to columns 0 and 1 if not found. A layer without a depth is left
+    // out below, with a warning.
+    const depthTop =
+      columnValues[depthTopIdx >= 0 ? depthTopIdx : 0] ?? Number.NaN;
     const depthBottom =
-      columnValues[depthBottomIdx >= 0 ? depthBottomIdx : 1] ?? 0;
+      columnValues[depthBottomIdx >= 0 ? depthBottomIdx : 1] ?? Number.NaN;
 
     const { soilCode, additionalCodes, soil, soilText, details, remark } =
       decodeBoreLayer(textParts);
@@ -404,7 +405,7 @@ export function parseGefBoreData(
   const validLayers = layers.filter((layer, index) => {
     const lineNumber = recordLineNumbers[index] ?? 0;
 
-    // Check for NaN in depth values
+    // Check for missing or unreadable depths
     if (Number.isNaN(layer.depthTop) || Number.isNaN(layer.depthBottom)) {
       warnings.push({
         type: "invalidDepth",
@@ -470,6 +471,11 @@ export function parseGefBoreSpecimens(
     (_, i) => textMap.get(i + 1)?.value,
   ).filter((d): d is string => Boolean(d));
 
+  const codeOf = (
+    text: SpecimenText | undefined,
+    codes: ReadonlyArray<SpecimenCode>,
+  ) => (text ? getTextValue(text, codes) : undefined);
+
   const specimens: Array<BoreSpecimen> = [];
 
   for (let k = 1; k <= specimenCount; k++) {
@@ -503,10 +509,13 @@ export function parseGefBoreSpecimens(
       monstercode: monstercodeText?.value,
       monsterdatum: monsterdatumText?.value,
       monstertijd: monstertijdText?.value,
-      geroerdOngeroerd: geroerdText?.value,
-      monstersteekapparaat: monstersteekapparaatText?.value,
-      dikDunwandig: dikDunwandigText?.value,
-      monstermethode: monstermethodeText?.value,
+      geroerdOngeroerd: codeOf(geroerdText, SPECIMEN_CODES.geroerd),
+      monstersteekapparaat: codeOf(
+        monstersteekapparaatText,
+        SPECIMEN_CODES.monstersteekapparaat,
+      ),
+      dikDunwandig: codeOf(dikDunwandigText, SPECIMEN_CODES.dikDunwandig),
+      monstermethode: codeOf(monstermethodeText, SPECIMEN_CODES.monstermethode),
       // General remarks (SPECIMENTEXT 1-5) included in all specimens
       remarks: remarks.length > 0 ? remarks : undefined,
     };

@@ -254,16 +254,29 @@ function splitCodes(field: string): Array<string> {
 /**
  * Whether a text field holds codes rather than a free remark. The spec gives
  * each its own position, but real files put several code fields in a row or a
- * remark straight after the soil code, so this goes by content. Codes are
- * uppercase; one we don't know still counts when it stands alone or among as
- * many known codes.
+ * remark straight after the soil code, so this goes by content:
+ *   - all codes are known, also in lowercase: "gr". Not "As", which is a word
+ *     or a Belgian unit rather than AS "asfalt"
+ *   - one that only looks like a code: "SLB"
+ *   - at least half are known, and the others aren't words: "GR M250-800"
  */
 function isCodeField(field: string): boolean {
   const codes = splitCodes(field);
+  const isKnown = (code: string) =>
+    code === code.toLowerCase()
+      ? findBoreCodeAnyCase(code) !== undefined
+      : findBoreCode(code) !== undefined;
+  if (codes.every(isKnown)) {
+    return true;
+  }
+  const looksLikeCode = (code: string) => /^[A-Z][A-Z0-9]{0,4}$/.test(code);
+  if (codes.length === 1) {
+    return codes.every(looksLikeCode);
+  }
   const unknown = codes.filter((code) => !findBoreCode(code));
   return (
-    unknown.every((code) => /^[A-Z][A-Z0-9]{0,4}$/.test(code)) &&
-    (codes.length === 1 || unknown.length <= codes.length / 2)
+    unknown.length <= codes.length / 2 &&
+    unknown.every((code) => looksLikeCode(code) || /\d/.test(code))
   );
 }
 

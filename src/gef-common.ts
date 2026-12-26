@@ -22,11 +22,14 @@ import { descriptionToKey } from "./gef-measurement-mappings.js";
 import {
   COORDINATE_SYSTEMS,
   HEIGHT_SYSTEMS,
+  getReportCode,
+  isValidChild,
   normalizeSystemCode,
   type ColumnInfo,
   type GefBoreHeaders,
   type GefCptHeaders,
   type GefDissHeaders,
+  type MeasurementText,
 } from "./gef-schemas.js";
 import type { PreExcavationLayer, GefExtension } from "./gef-cpt.js";
 import type { Child } from "./gef-schemas.js";
@@ -60,6 +63,20 @@ export interface ProcessedText {
   value: string;
   decoded?: string; // Decoded/formatted version (e.g., "Pulsboring (PUL)")
   metadata: ProcessedItemMetadata;
+}
+
+/**
+ * Value of a text that may hold one of `codes`. After a code all is comment,
+ * even if that has commas itself: "MMET, hoogte, bepaling".
+ */
+export function getTextValue(
+  { text, value }: MeasurementText,
+  codes: ReadonlyArray<{ code: string }> | null | undefined,
+): string {
+  const isCode = codes?.some(
+    ({ code }) => code.toUpperCase() === text.toUpperCase(),
+  );
+  return isCode ? text : value;
 }
 
 export interface ProcessedLocation {
@@ -487,7 +504,7 @@ export function processCommonFields(
     ? `${headers.GEFID.major}.${headers.GEFID.minor}.${headers.GEFID.patch}`
     : undefined;
 
-  const report = headers.REPORTCODE ?? headers.PROCEDURECODE;
+  const report = getReportCode(headers);
   const reportCode = report
     ? `${report.code} v${report.major}.${report.minor}.${report.patch}`
     : undefined;
@@ -655,6 +672,16 @@ function generateCommonWarnings(
       declared: headers.LASTSCAN,
       actual: recordCount,
     });
+  }
+
+  for (const child of headersMap.get("CHILD") ?? []) {
+    if (!isValidChild(child)) {
+      warnings.push({
+        type: "invalidChild",
+        filename,
+        value: child.join(", "),
+      });
+    }
   }
 
   // Check for missing or invalid ZID

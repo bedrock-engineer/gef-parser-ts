@@ -25,6 +25,14 @@ interface ScanCountMismatchWarning {
   actual: number;
 }
 
+/** A #CHILD line that can't be read, and is left out of `children` */
+interface InvalidChildWarning {
+  type: "invalidChild";
+  filename: string;
+  /** What the line holds, e.g. "sapro.gef, 1.25" */
+  value: string;
+}
+
 interface UnknownHeightSystemWarning {
   type: "unknownHeightSystem";
   filename: string;
@@ -132,6 +140,7 @@ export type GefWarning =
   | MissingHeaderWarning
   | MissingRequiredItemWarning
   | ScanCountMismatchWarning
+  | InvalidChildWarning
   | UnknownHeightSystemWarning
   | UnknownCoordinateSystemWarning
   | ZidWithoutHeightWarning

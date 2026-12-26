@@ -3,6 +3,7 @@ import {
   buildColumnMap,
   checkColumnMinMax,
   checkDuplicateQuantities,
+  getTextValue,
   hasColumnText,
   parseGefRecords,
   processCommonFields,
@@ -31,7 +32,12 @@ import {
   getMeasurementVarKey,
 } from "./gef-measurement-mappings.js";
 import { parseGefCptHeaders } from "./gef-schemas.js";
-import type { SpecimenVar, ColumnInfo, GefCptHeaders } from "./gef-schemas.js";
+import type {
+  SpecimenVar,
+  ColumnInfo,
+  GefCptHeaders,
+  MeasurementText,
+} from "./gef-schemas.js";
 import type { GefWarning } from "./gef-warnings.js";
 import { parseSoilDescription, type SoilCode } from "./gef-bore-codes.js";
 import { describeSoilCode } from "./gef-bore-decode.js";
@@ -148,11 +154,11 @@ export function processCptMetadata(
         measurementTextMetadata,
       );
       if (measurementTextKey) {
-        const decoded = decodeMeasurementText(mt.id, mt.value, extension);
+        const { value, decoded } = decodeMeasurementText(mt, extension);
 
         texts[measurementTextKey] = {
-          value: mt.value,
-          decoded: decoded !== mt.value ? decoded : undefined,
+          value,
+          decoded,
           metadata: {
             id: mt.id,
             category: textInfo.category,
@@ -231,9 +237,11 @@ export type Unit =
  * Detect which GEF extension is used based on file headers.
  *
  * Goes by the ids in the file, not the declared version: BRO fields belong to
- * GEF-CPT-Report 1.1.3, but plenty of files with BRO fields declare 1.1.2. A
- * file has BRO or Belgian (DOV) fields, never both. #MEASUREMENTVAR 130 is in
- * both tables, so it says nothing about BRO.
+ * GEF-CPT-Report 1.1.3, but plenty of files with BRO fields declare 1.1.2.
+ *
+ * A file has Dutch (BRO, VOTB) or Belgian (DOV) fields, never both. So although
+ * #MEASUREMENTVAR 130 is in the tables of both, any other Dutch field settles
+ * that it is the Dutch one.
  */
 export function detectGefExtension(
   measurementTextIds: Array<number> = [],
@@ -242,22 +250,17 @@ export function detectGefExtension(
   const isBro =
     measurementTextIds.some((id) => id in broMeasurementTextVariables) ||
     measurementVarIds.some((id) => id in broMeasurementVariables && id !== 130);
-  if (isBro) {
+  const isVotb = [...measurementTextIds, ...measurementVarIds].some(
+    (id) => id >= 1100,
+  );
+  if (isBro || isVotb) {
     return "bro";
   }
 
   const isBelgian =
     measurementTextIds.some((id) => id in belgianMeasurementTextVariables) ||
     measurementVarIds.some((id) => id in belgianMeasurementVariables);
-  if (isBelgian) {
-    return "belgian";
-  }
-
-  // VOTB fields (1100+)
-  const isVotb = [...measurementTextIds, ...measurementVarIds].some(
-    (id) => id >= 1100,
-  );
-  return isVotb ? "bro" : "standard";
+  return isBelgian ? "belgian" : "standard";
 }
 
 const CPT_QUANTITY = {
@@ -339,28 +342,25 @@ export function findCptMeasurementVariable(
  * Returns formatted string like "Measured, surveying (MMET)" or the original text if no match
  */
 export function decodeMeasurementText(
-  id: number,
-  text: string,
+  text: MeasurementText,
   extension: GefExtension = "standard",
-): string {
-  const variable = findCptMeasurementTextVariable(id, extension);
+): Pick<ProcessedText, "value" | "decoded"> {
+  const variable = findCptMeasurementTextVariable(text.id, extension);
   // as assertion gives false security here
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   if (!variable || !("standardizedCodes" in variable)) {
-    return text;
+    return { value: text.value };
   }
 
-  const standardizedCodes = variable.standardizedCodes;
-
-  const code = standardizedCodes.find(
+  const value = getTextValue(text, variable.standardizedCodes);
+  const code = variable.standardizedCodes.find(
     (c: { code: string; description: string }) =>
-      c.code === text.trim().toUpperCase(),
+      c.code === value.toUpperCase(),
   );
-  if (code) {
-    return `${code.description} (${code.code})`;
-  }
-
-  return text;
+  return {
+    value,
+    decoded: code ? `${code.description} (${code.code})` : undefined,
+  };
 }
 
 export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {

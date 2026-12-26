@@ -407,16 +407,25 @@ export type MeasurementVar = z.infer<typeof measurementVarSchema>;
  * Value of a #MEASUREMENTTEXT or #SPECIMENTEXT, from the fields after the id.
  *
  * The last field is a comment, and what comes before it is the value, which may
- * hold commas: "Wilde,W.de, beschrijver lagen". The BRO fields that end in a
- * number have no comment: "2021, 05, 03" and "Bronhouder, 52605825, 31".
+ * hold commas: "Wilde,W.de, beschrijver lagen". Two kinds of value are known by
+ * their form, whatever follows them: dates, and the BRO's organisations, which
+ * end in a KvK number and maybe a country code ("Bronhouder, 52605825, 31").
  */
 function joinTextValue(fields: Array<string>): string {
-  const hasComment = fields.length > 1 && !/^\d+$/.test(fields.at(-1) ?? "");
-  const parts = hasComment ? fields.slice(0, -1) : fields;
-  const isDate = /^\d{4},\d{1,2},\d{1,2}$/.test(parts.join(","));
-  return isDate
-    ? parts.map((part) => part.padStart(2, "0")).join("-")
-    : parts.join(", ");
+  const [first = "", second = "", third = ""] = fields;
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(first)) {
+    return first;
+  }
+  if (/^\d{4},\d{1,2},\d{1,2}$/.test([first, second, third].join(","))) {
+    return [first, second.padStart(2, "0"), third.padStart(2, "0")].join("-");
+  }
+  if (/,\d{8}(,\d{1,3})?$/.test(fields.join(","))) {
+    return fields.join(", ");
+  }
+  const isCommentEmpty = fields.length > 1 && fields.at(-1) === "";
+  const parts =
+    isCommentEmpty || fields.length === 1 ? fields : fields.slice(0, -1);
+  return parts.join(", ").replace(/[,\s]+$/, "");
 }
 
 const measurementTextSchema = z
@@ -644,8 +653,8 @@ const gefBaseHeadersSchema = z.object({
       arr?.[0] ? reportCodeSchema.parse(arr[0]) : undefined,
     ),
 
-  // Names the report type in files from before GEF-CPT-Report 1.1.0. Other
-  // files use it freely, so a value that isn't a report code is no error.
+  // Names the report type in files from before GEF-CPT-Report 1.1.0, see
+  // getReportCode. Other files use it freely, so any value is allowed.
   PROCEDURECODE: z
     .array(z.array(z.string()))
     .optional()
@@ -753,13 +762,19 @@ const gefDissHeadersSchema = gefBaseHeadersSchema.extend({
 
 export type GefDissHeaders = z.infer<typeof gefDissHeadersSchema>;
 
+const childIndexSchema = z.coerce.number().int().min(1).max(1500);
+
 // #CHILD= iIndex, sReference[, value, sUnit, sQuantity[, iQuantityNumber[, sExplanation]]]
 // Per GEF-CPT 1.1.0 spec section 2.6.8: iIndex and sReference are mandatory
 const childSchema = z
   .array(z.string().trim())
   .min(2)
-  .transform((arr) => {
-    const index = z.coerce.number().int().min(1).max(1500).parse(arr[0]);
+  .transform((arr, ctx) => {
+    const { data: index } = childIndexSchema.safeParse(arr[0]);
+    if (index === undefined) {
+      ctx.addIssue("The index must be a number from 1 to 1500");
+      return z.NEVER;
+    }
     const reference = arr[1] ?? "";
 
     // value, unit, and quantity form an optional group
@@ -792,10 +807,17 @@ const childSchema = z
 
 export type Child = z.infer<typeof childSchema>;
 
+/** Whether a #CHILD line can be read; the others get a warning */
+export function isValidChild(fields: Array<string>): boolean {
+  return childSchema.safeParse(fields).success;
+}
+
 const childrenSchema = z
-  .array(z.array(z.string()).min(2))
+  .array(z.array(z.string()))
   .optional()
-  .transform((arr) => arr?.map((c) => childSchema.parse(c)));
+  .transform((arr) =>
+    arr?.filter(isValidChild).map((c) => childSchema.parse(c)),
+  );
 
 const gefCptHeadersSchema = gefBaseHeadersSchema.extend({
   COLUMNMINMAX: z
@@ -820,6 +842,18 @@ const gefBoreHeadersSchema = gefBaseHeadersSchema.extend({
 });
 
 export type GefBoreHeaders = z.infer<typeof gefBoreHeadersSchema>;
+
+/**
+ * The report type and version the file follows. Older files give it in
+ * #PROCEDURECODE, which can also name something else, such as "NEN5140".
+ */
+export function getReportCode({
+  REPORTCODE,
+  PROCEDURECODE,
+}: Partial<Pick<GefCptHeaders, "REPORTCODE" | "PROCEDURECODE">>) {
+  const isReport = /(cpt|diss|bore)-?report/i.test(PROCEDURECODE?.code ?? "");
+  return REPORTCODE ?? (isReport ? PROCEDURECODE : undefined);
+}
 
 /** Format Zod errors into user-friendly messages */
 const formatIssue = (issue: $ZodIssue) => {

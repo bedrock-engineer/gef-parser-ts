@@ -4,6 +4,7 @@ import type {
   GefCptHeaders,
   GefDissHeaders,
 } from "./gef-schemas.js";
+import { getReportCode } from "./gef-schemas.js";
 import type { GefWarning } from "./gef-warnings.js";
 
 type Headers = Partial<GefCptHeaders & GefBoreHeaders & GefDissHeaders>;
@@ -18,8 +19,8 @@ interface RequiredItem {
 }
 
 // GEF-CPT-Report 1.1.0 made the fixed horizontal level compulsory
-const isCpt11 = ({ REPORTCODE, PROCEDURECODE }: Headers) => {
-  const { major = 0, minor = 0 } = REPORTCODE ?? PROCEDURECODE ?? {};
+const isCpt11 = (headers: Headers) => {
+  const { major = 0, minor = 0 } = getReportCode(headers) ?? {};
   return major > 1 || (major === 1 && minor >= 1);
 };
 
@@ -52,7 +53,7 @@ const COMMON: ReadonlyArray<RequiredItem> = [
   {
     header: "REPORTCODE",
     // GEF-CPT-Report 1.0.0 used #PROCEDURECODE for this
-    when: ({ PROCEDURECODE }) => !PROCEDURECODE,
+    when: (headers) => !getReportCode(headers),
   },
 ];
 
