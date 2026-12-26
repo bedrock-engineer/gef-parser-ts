@@ -12,7 +12,8 @@ import initGefFileToMap from '../dist/wasm/gef_file_to_map.js';
 
 // Import the parser
 import { parseGefFile } from '../dist/index.js';
-import { parseSoilCode, parseSoilDescription, decodeBoreCode, describeSoilCode, getSoilCodeFromDescription, NEN5104_SOIL_CODES } from '../dist/bore-codes.js';
+import * as boreCodes from '../dist/bore-codes.js';
+import { parseSoilCode, parseSoilDescription, decodeBoreCode, decodeBoreLayer, describeSoilCode, findBoreCode, getSoilCodeFromDescription, NEN5104_SOIL_CODES } from '../dist/bore-codes.js';
 
 // Initialize WASM with the file buffer (for Node.js)
 const wasmPath = join(__dirname, '../dist/wasm/gef_file_to_map_bg.wasm');
@@ -860,4 +861,58 @@ describe('colour codes form one colour (par. 2.3.2.2-2.3.2.4)', () => {
   ]) {
     test(`${code} -> ${text}`, () => assert.equal(decodeBoreCode(code), text));
   }
+});
+
+describe('structured layer decoding (decodeBoreLayer)', () => {
+  test('codes are grouped by meaning', () => {
+    const layer = decodeBoreLayer(['Zs1 GCZ', 'STKL DO TBR GR KR', 'nat zand']);
+    assert.deepEqual(layer.details.colors, [
+      { intensity: 'DO', secondary: 'TBR', main: 'GR', text: 'donker bruin-grijs' },
+    ]);
+    assert.deepEqual(
+      layer.details.formations.map((f) => f.text),
+      ['Formatie van Kreftenheye'],
+    );
+    assert.deepEqual(
+      layer.details.other.map((c) => [c.code, c.kind]),
+      [['GCZ', 'soil'], ['STKL', 'layering']],
+    );
+    assert.equal(layer.remark, 'nat zand');
+  });
+
+  test('unknown codes are listed and stay in the text', () => {
+    const layer = decodeBoreLayer(['Ks2h1 SLB', 'BST1']);
+    assert.deepEqual(layer.details.unknown, ['SLB']);
+    assert.equal(
+      layer.soilText,
+      'Klei, matig siltig, zwak humeus, SLB, spoor baksteen',
+    );
+  });
+
+  test('separate colours and Munsell notation', () => {
+    const { details } = decodeBoreLayer(['Ks1', 'GR LI BR 10YR5/6']);
+    assert.deepEqual(details.colors.map((c) => c.text), ['grijs', 'licht bruin', '10YR5/6']);
+    assert.equal(details.colors[2].munsell, '10YR5/6');
+  });
+
+  test('the spec wins over our added formations, which stay as alternative', () => {
+    assert.equal(decodeBoreCode('Zs1 BE'), 'Zand, zwak siltig, beton');
+    assert.deepEqual(findBoreCode('BE').alternatives, [
+      { kind: 'formation', text: 'Formatie van Beegden' },
+    ]);
+  });
+
+  test('only those four codes have more than one meaning', () => {
+    const codes = Object.values(boreCodes)
+      .filter((table) => typeof table === 'object')
+      .flatMap((table) => Object.keys(table));
+    const ambiguous = codes.filter((code) => findBoreCode(code)?.alternatives);
+    assert.deepEqual([...new Set(ambiguous)].sort(), ['BE', 'BR', 'DO', 'GE']);
+  });
+
+  test('empty layer', () => {
+    const layer = decodeBoreLayer([]);
+    assert.equal(layer.soilText, '');
+    assert.equal(layer.remark, undefined);
+  });
 });

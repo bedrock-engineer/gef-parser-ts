@@ -33,11 +33,8 @@ import {
 import { parseGefCptHeaders } from "./gef-schemas.js";
 import type { SpecimenVar, ColumnInfo, GefCptHeaders } from "./gef-schemas.js";
 import type { GefWarning } from "./gef-warnings.js";
-import {
-  describeSoilCode,
-  parseSoilDescription,
-  type SoilCode,
-} from "./gef-bore-codes.js";
+import { parseSoilDescription, type SoilCode } from "./gef-bore-codes.js";
+import { describeSoilCode } from "./gef-bore-decode.js";
 
 export type GefExtension = "standard" | "bro" | "belgian" | "klasse1" | "votb";
 

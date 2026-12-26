@@ -1,12 +1,6 @@
 import { z } from "zod";
-import {
-  BORE_LAYER_QUANTITY,
-  decodeBoreCode,
-  isBoreCodeField,
-  parseSoilCode,
-  splitBoreCodes,
-  type SoilCode,
-} from "./gef-bore-codes.js";
+import { BORE_LAYER_QUANTITY, type SoilCode } from "./gef-bore-codes.js";
+import { decodeBoreLayer, type BoreLayerDetails } from "./gef-bore-decode.js";
 import {
   boreMeasurementTextVariables,
   boreMeasurementVariables,
@@ -188,6 +182,8 @@ export interface BoreLayer {
    * driller's remark, which stays in `description`.
    */
   soilText: string;
+  /** The codes of the layer by meaning: colours, formations and so on */
+  details: BoreLayerDetails;
   description?: string;
   // Numeric properties (may be null/void)
   sandMedian?: number | null;
@@ -197,28 +193,6 @@ export interface BoreLayer {
   sandPercent?: number | null;
   gravelPercent?: number | null;
   organicPercent?: number | null;
-}
-
-/**
- * Turn a layer's raw code strings into structure: the NEN 5104 decomposition of
- * `soilCode` (`soil`) and a decoded Dutch description of the whole layer
- * (`soilText`). `additionalCodes` should already have the free-text driller's
- * remark removed, so `soilText` decodes only recognised codes; unknown codes are
- * kept verbatim by `decodeBoreCode`. Never throws.
- */
-function hydrateSoil(
-  soilCode: string,
-  additionalCodes: Array<string>,
-): { soil: SoilCode; soilText: string } {
-  const soil = parseSoilCode(soilCode);
-  // Decode the layer as one code string, so only the leading token sits in
-  // the grondsoort position and every following code decodes as a qualifier.
-  const soilText = decodeBoreCode(
-    [soilCode, ...additionalCodes.flatMap(splitBoreCodes)]
-      .filter((code) => code.length > 0)
-      .join(" "),
-  );
-  return { soil, soilText };
 }
 
 /**
@@ -400,16 +374,8 @@ export function parseGefBoreData(
     const depthBottom =
       columnValues[depthBottomIdx >= 0 ? depthBottomIdx : 1] ?? 0;
 
-    // First text part is the main soil code
-    const soilCode = textParts[0] ?? "";
-    const otherParts = textParts.slice(1).filter((t) => t !== "");
-    const additionalCodes = otherParts.filter((t) => isBoreCodeField(t));
-    // Whatever isn't a code is the driller's free-text remark
-    const remarks = otherParts.filter((t) => !isBoreCodeField(t));
-    const description = remarks.length > 0 ? remarks.join(", ") : undefined;
-
-    // Hydrate soil structure + decoded text from the coded fields only
-    const { soil, soilText } = hydrateSoil(soilCode, additionalCodes);
+    const { soilCode, additionalCodes, soil, soilText, details, remark } =
+      decodeBoreLayer(textParts);
 
     return {
       depthTop,
@@ -418,7 +384,8 @@ export function parseGefBoreData(
       additionalCodes,
       soil,
       soilText,
-      description,
+      details,
+      description: remark,
       // Optional layer characteristics - use quantity numbers from Table 2.18
       clayPercent: getValueByQuantity(BORE_LAYER_QUANTITY.CLAY_PERCENT),
       siltPercent: getValueByQuantity(BORE_LAYER_QUANTITY.SILT_PERCENT),

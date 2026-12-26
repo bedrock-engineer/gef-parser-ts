@@ -113,6 +113,18 @@ const gefData = await parseGefFile(content, "file.gef");
 | `"BORE"`   | `GefBoreData` | `layers: BoreLayer[]` | specimens at `processed.specimens`                             |
 | `"DISS"`   | `GefDissData` | `data: DissRow[]`     | also `columnInfo`                                              |
 
+A `BoreLayer` has its codes decoded to a Dutch sentence (`soilText`) and grouped by meaning (`details`):
+
+```typescript
+// 'Zs1 GCZ';'STKL TBR GR KR'
+layer.soilText; // "Zand, zwak siltig, glauconietzand, met kleilagen, bruin-grijs, Formatie van Kreftenheye"
+layer.details.colors; // [{ secondary: "TBR", main: "GR", text: "bruin-grijs" }]
+layer.details.formations; // [{ code: "KR", kind: "formation", text: "Formatie van Kreftenheye" }]
+layer.details.other; // remaining codes, each with a `kind` such as "layering"
+layer.details.unknown; // codes that are not in the GEF-BORE spec
+layer.description; // the driller's free-text remark
+```
+
 Every variant additionally has `headers`, `warnings: GefWarning[]`, and `processed` metadata.
 
 ### Types
