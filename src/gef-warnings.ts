@@ -1,9 +1,53 @@
 // -- Common header warnings --
 
+/** Headers that are compulsory for at least one report type */
+export type RequiredHeader =
+  | "ZID"
+  | "XYID"
+  | "GEFID"
+  | "COLUMN"
+  | "COLUMNINFO"
+  | "COLUMNTEXT"
+  | "COLUMNSEPARATOR"
+  | "RECORDSEPARATOR"
+  | "COMPANYID"
+  | "FILEDATE"
+  | "FILEOWNER"
+  | "LASTSCAN"
+  | "MEASUREMENTCODE"
+  | "PARENT"
+  | "PROJECTID"
+  | "REPORTCODE"
+  | "TESTID";
+
 interface MissingHeaderWarning {
   type: "missingHeader";
-  header: "ZID" | "XYID";
+  header: RequiredHeader;
   filename: string;
+}
+
+/** A #MEASUREMENTTEXT that the report type makes compulsory is missing */
+interface MissingMeasurementTextWarning {
+  type: "missingMeasurementText";
+  filename: string;
+  id: number;
+  description: string;
+}
+
+/** A #MEASUREMENTVAR that the report type makes compulsory is missing */
+interface MissingMeasurementVarWarning {
+  type: "missingMeasurementVar";
+  filename: string;
+  id: number;
+  description: string;
+}
+
+/** #LASTSCAN does not match the number of records in the data block */
+interface ScanCountMismatchWarning {
+  type: "scanCountMismatch";
+  filename: string;
+  declared: number;
+  actual: number;
 }
 
 interface UnknownHeightSystemWarning {
@@ -111,6 +155,9 @@ interface ColumnMinMaxExceededWarning {
 
 export type GefWarning =
   | MissingHeaderWarning
+  | MissingMeasurementTextWarning
+  | MissingMeasurementVarWarning
+  | ScanCountMismatchWarning
   | UnknownHeightSystemWarning
   | UnknownCoordinateSystemWarning
   | ZidWithoutHeightWarning

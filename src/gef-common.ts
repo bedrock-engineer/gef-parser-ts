@@ -22,6 +22,7 @@ import { descriptionToKey } from "./gef-measurement-mappings.js";
 import {
   COORDINATE_SYSTEMS,
   HEIGHT_SYSTEMS,
+  normalizeSystemCode,
   type ColumnInfo,
   type GefBoreHeaders,
   type GefCptHeaders,
@@ -31,6 +32,7 @@ import type { PreExcavationLayer, GefExtension } from "./gef-cpt.js";
 import type { Child } from "./gef-schemas.js";
 import type { BoreSpecimen } from "./gef-bore.js";
 import type { Parent } from "./gef-schemas.js";
+import { checkRequiredItems } from "./gef-required.js";
 import type { GefWarning } from "./gef-warnings.js";
 import initGefFileToMap, { parse_gef_wasm } from "./wasm/gef_file_to_map.js";
 
@@ -79,7 +81,8 @@ export interface ProcessedElevation {
   /**
    * Description of the file's own reference level when the height system is
    * the local reference system (00000), e.g. "Site datum +5.00m above MSL".
-   * From #MEASUREMENTTEXT 8 (CPT, DISS) or 9 (BORE).
+   * From #MEASUREMENTTEXT 8. BORE files without it fall back to 9, because
+   * Tabel 2.13 of the BORE spec lists the local reference system there.
    */
   localReference: string | undefined;
   /** Null when the #ZID code is not a known height system */
@@ -142,6 +145,7 @@ export interface ProcessedCptMetadata extends ProcessedMetadataBase {
 export interface ProcessedBoreMetadata extends ProcessedMetadataBase {
   fileType: "BORE";
   specimens: Array<BoreSpecimen>;
+  children: Array<Child>;
 }
 
 export interface ProcessedDissMetadata extends ProcessedMetadataBase {
@@ -204,10 +208,17 @@ export function parseGefRecords(
 
   const rows = records.map((record, recordIndex) => {
     const lineNumber = recordLineNumbers[recordIndex] ?? 0;
-    const rawValues = record
-      .trim()
-      .split(columnSeparator)
-      .filter((val) => val.trim() !== "");
+    // With an explicit separator an empty field is a missing value, and must
+    // keep its place so the values after it stay in their own column
+    const fields = record.trim().split(columnSeparator);
+    const rawValues =
+      typeof columnSeparator === "string"
+        ? fields
+        : fields.filter((val) => val.trim() !== "");
+    const extraValues = rawValues
+      .slice(columnInfo.length)
+      .map((val) => val.trim())
+      .filter((val) => val !== "");
 
     const row: Record<string, number | string | null | undefined> = {};
 
@@ -217,7 +228,7 @@ export function parseGefRecords(
       const col = columnInfo[colIndex];
       const colName = col?.name ?? `column ${colIndex + 1}`;
 
-      if (!val) {
+      if (!val?.trim()) {
         row[colName] = null;
         continue;
       }
@@ -253,42 +264,43 @@ export function parseGefRecords(
     }
 
     // Check for optional text field (spec: "extra text in the data block if #COLUMNTEXT is used")
-    if (rawValues.length > columnInfo.length) {
-      const textValue = rawValues[columnInfo.length]?.trim();
-      if (textValue) {
-        if (hasTextColumn) {
-          row.comment = textValue;
-        } else {
-          warnings.push({
-            type: "missingColumnTextHeader",
-            line: lineNumber,
-            record: recordIndex + 1,
-            textValue,
-          });
-        }
+    const [textValue] = extraValues;
+    if (textValue) {
+      if (hasTextColumn) {
+        row.comment = textValue;
+      } else {
+        warnings.push({
+          type: "missingColumnTextHeader",
+          line: lineNumber,
+          record: recordIndex + 1,
+          textValue,
+        });
       }
     }
 
     // Warn if there are fewer columns than expected
-    if (rawValues.length < columnInfo.length) {
+    const found = rawValues
+      .slice(0, columnInfo.length)
+      .filter((val) => val.trim() !== "").length;
+    if (found < columnInfo.length) {
       warnings.push({
         type: "missingColumns",
         line: lineNumber,
         record: recordIndex + 1,
-        found: rawValues.length,
+        found,
         expected: columnInfo.length,
       });
     }
 
     // Warn if there are more columns than expected (beyond the optional comment)
-    if (rawValues.length > columnInfo.length + 1) {
+    if (extraValues.length > 1) {
       warnings.push({
         type: "extraColumns",
         line: lineNumber,
         record: recordIndex + 1,
-        found: rawValues.length,
+        found: columnInfo.length + extraValues.length,
         expected: columnInfo.length,
-        extraValues: rawValues.slice(columnInfo.length + 1),
+        extraValues: extraValues.slice(1),
       });
     }
 
@@ -333,6 +345,60 @@ export function checkDuplicateQuantities(
   }
 
   return warnings;
+}
+
+/** Check that column values stay within their declared #COLUMNMINMAX */
+export function checkColumnMinMax(
+  columnMinMax:
+    Array<{ columnNumber: number; min: number; max: number }> | undefined,
+  data: Array<Record<string, unknown>> | undefined,
+  columnInfo: Array<ColumnInfo>,
+  filename: string,
+): Array<GefWarning> {
+  const warnings: Array<GefWarning> = [];
+  if (!columnMinMax || !data) {
+    return warnings;
+  }
+
+  for (const { columnNumber, min, max } of columnMinMax) {
+    const colInfo = columnInfo.find((c) => c.colNum === columnNumber);
+    if (!colInfo) {
+      continue;
+    }
+
+    let actualMin = Infinity;
+    let actualMax = -Infinity;
+    for (const row of data) {
+      const value = row[colInfo.name];
+      // Void values are null and don't count
+      if (typeof value === "number") {
+        actualMin = Math.min(actualMin, value);
+        actualMax = Math.max(actualMax, value);
+      }
+    }
+
+    if (actualMin < min || actualMax > max) {
+      warnings.push({
+        type: "columnMinMaxExceeded",
+        filename,
+        columnNumber,
+        columnName: colInfo.name,
+        actualMin,
+        actualMax,
+        declaredMin: min,
+        declaredMax: max,
+      });
+    }
+  }
+
+  return warnings;
+}
+
+/** Whether #COLUMNTEXT announces text in the data block (1 = yes, 0 = no) */
+export function hasColumnText(
+  columnText: Array<{ columnNumber: number }> | undefined,
+): boolean {
+  return columnText?.some(({ columnNumber }) => columnNumber !== 0) ?? false;
 }
 
 export function processCommonFields(
@@ -384,10 +450,10 @@ export function processCommonFields(
   let elevation: ProcessedElevation | null = null;
   if (headers.ZID) {
     const { code } = headers.ZID;
-    const localReferenceId = fileType === "BORE" ? 9 : 8;
-    const localReferenceText = headers.MEASUREMENTTEXT?.find(
-      (mt) => mt.id === localReferenceId,
-    );
+    const findText = (id: number) =>
+      headers.MEASUREMENTTEXT?.find((mt) => mt.id === id);
+    const localReferenceText =
+      findText(8) ?? (fileType === "BORE" ? findText(9) : undefined);
     elevation = {
       localReference:
         code === "00000" && localReferenceText
@@ -423,8 +489,9 @@ export function processCommonFields(
     ? `${headers.GEFID.major}.${headers.GEFID.minor}.${headers.GEFID.patch}`
     : undefined;
 
-  const reportCode = headers.REPORTCODE
-    ? `${headers.REPORTCODE.code} v${headers.REPORTCODE.major}.${headers.REPORTCODE.minor}.${headers.REPORTCODE.patch}`
+  const report = headers.REPORTCODE ?? headers.PROCEDURECODE;
+  const reportCode = report
+    ? `${report.code} v${report.major}.${report.minor}.${report.patch}`
     : undefined;
 
   const measurementCode = headers.MEASUREMENTCODE
@@ -529,12 +596,22 @@ export function getMeasurementVarValue(
   return mv?.value;
 }
 
-function detectFileType(reportCode: string): GefFileType {
-  const lowercaseReportCode = reportCode.toLowerCase();
+/** The file type a report code names, or null when it names none we know */
+function parseReportType(reportCode: string): GefFileType | null {
+  const lowercaseReportCode = reportCode.toLowerCase().trim();
 
   // Check for unsupported file types
   if (lowercaseReportCode.includes("siev")) {
     throw new Error("sieveTestNotSupported");
+  }
+
+  // Companions of a GEF-BORE-Report (lab parameters, standpipes). Their
+  // columns and variables have other meanings than those of a borehole.
+  if (lowercaseReportCode === "gef-bore-child") {
+    throw new Error("boreChildReportNotSupported");
+  }
+  if (lowercaseReportCode === "gef-borehole-report") {
+    throw new Error("boreholeReportNotSupported");
   }
 
   if (lowercaseReportCode.includes("diss")) {
@@ -543,16 +620,44 @@ function detectFileType(reportCode: string): GefFileType {
   if (lowercaseReportCode.includes("bore")) {
     return "BORE";
   }
+  if (lowercaseReportCode.includes("cpt")) {
+    return "CPT";
+  }
+  return null;
+}
+
+/**
+ * #REPORTCODE wins over #PROCEDURECODE, which GEF-CPT-Report 1.0.0 used for the
+ * same purpose. Files that name no known report type are read as CPT.
+ */
+function detectFileType(headersMap: GEFHeadersMap): GefFileType {
+  for (const header of ["REPORTCODE", "PROCEDURECODE"]) {
+    const fileType = parseReportType(headersMap.get(header)?.[0]?.[0] ?? "");
+    if (fileType) {
+      return fileType;
+    }
+  }
   return "CPT";
 }
 
-// Generate warnings common to both CPT and BORE files
+// Generate warnings common to all file types
 function generateCommonWarnings(
   filename: string,
+  fileType: GefFileType,
   headers: GefCptHeaders | GefBoreHeaders | GefDissHeaders,
   headersMap: GEFHeadersMap,
+  recordCount: number,
 ): Array<GefWarning> {
-  const warnings: Array<GefWarning> = [];
+  const warnings = checkRequiredItems(filename, fileType, headersMap);
+
+  if (headers.LASTSCAN !== undefined && headers.LASTSCAN !== recordCount) {
+    warnings.push({
+      type: "scanCountMismatch",
+      filename,
+      declared: headers.LASTSCAN,
+      actual: recordCount,
+    });
+  }
 
   // Check for missing or invalid ZID
   const rawZid = headersMap.get("ZID")?.[0];
@@ -560,7 +665,7 @@ function generateCommonWarnings(
   if (!rawZid || rawZid.length === 0) {
     warnings.push({ type: "missingHeader", header: "ZID", filename });
   } else {
-    const heightCode = rawZid[0]?.trim();
+    const heightCode = normalizeSystemCode(rawZid[0]);
     if (heightCode && !(heightCode in HEIGHT_SYSTEMS)) {
       warnings.push({ type: "unknownHeightSystem", filename, heightCode });
     }
@@ -570,7 +675,7 @@ function generateCommonWarnings(
   }
 
   const rawXyid = headersMap.get("XYID")?.[0];
-  const coordinateCode = rawXyid?.[0]?.trim();
+  const coordinateCode = normalizeSystemCode(rawXyid?.[0]);
   if (
     headers.XYID &&
     coordinateCode &&
@@ -612,12 +717,38 @@ async function ensureWasmInitialized() {
   }
 }
 
-export async function parseGefFile(
-  gefContent: string,
-  filename: string,
-): Promise<GefData> {
-  await ensureWasmInitialized();
+// The GEF spec escapes characters with a special meaning as "\,", "\#", "\="
+// and "\\". The WASM tokenizer splits on them regardless, so they pass through it
+// as private-use characters.
+const ESCAPABLE_CHARACTERS = ["\\", ",", "#", "="];
+const PLACEHOLDER_START = 0xe000;
 
+function protectEscapes(content: string): string {
+  const headerEnd = content.search(/#\s*EOH\s*=/i);
+  const splitAt = headerEnd === -1 ? content.length : headerEnd;
+  return (
+    content
+      .slice(0, splitAt)
+      .replace(/\\([\\,#=])/g, (_, char: string) =>
+        String.fromCharCode(
+          PLACEHOLDER_START + ESCAPABLE_CHARACTERS.indexOf(char),
+        ),
+      ) + content.slice(splitAt)
+  );
+}
+
+function restoreEscapes(value: string): string {
+  return value.replace(
+    /[\ue000-\ue003]/g,
+    (char) =>
+      ESCAPABLE_CHARACTERS[char.charCodeAt(0) - PLACEHOLDER_START] ?? char,
+  );
+}
+
+function tokenize(gefContent: string): {
+  data: string;
+  headersMap: GEFHeadersMap;
+} {
   // Strip BOM (byte order mark) — the WASM parser cannot handle it
   const content = gefContent.replace(/^\uFEFF/, "");
 
@@ -627,12 +758,29 @@ export async function parseGefFile(
       headers: z.map(z.string(), z.array(z.array(z.string()))),
     }),
   });
-  const gefMap = gefToMapSchema.parse(parse_gef_wasm(content));
+  const { data, headers } = gefToMapSchema.parse(
+    parse_gef_wasm(protectEscapes(content)),
+  );
 
-  const reportCode =
-    gefMap.headers.headers.get("REPORTCODE")?.[0]?.[0] ?? "cpt";
+  const headersMap: GEFHeadersMap = new Map();
+  for (const [header, entries] of headers.headers) {
+    headersMap.set(
+      header,
+      entries.map((entry) => entry.map(restoreEscapes)),
+    );
+  }
 
-  const fileType = detectFileType(reportCode);
+  return { data, headersMap };
+}
+
+export async function parseGefFile(
+  gefContent: string,
+  filename: string,
+): Promise<GefData> {
+  await ensureWasmInitialized();
+
+  const { data: dataString, headersMap } = tokenize(gefContent);
+  const fileType = detectFileType(headersMap);
 
   switch (fileType) {
     case "CPT": {
@@ -641,11 +789,17 @@ export async function parseGefFile(
         columnInfo,
         headers,
         warnings: parseWarnings,
-      } = parseGefCptData(gefMap.data, gefMap.headers.headers);
+      } = parseGefCptData(dataString, headersMap);
 
       const warnings = [
         ...parseWarnings,
-        ...generateCommonWarnings(filename, headers, gefMap.headers.headers),
+        ...generateCommonWarnings(
+          filename,
+          fileType,
+          headers,
+          headersMap,
+          data.length,
+        ),
         ...generateCptWarnings(filename, headers, data),
       ];
       const processed = processCptMetadata(filename, headers, columnInfo);
@@ -662,12 +816,19 @@ export async function parseGefFile(
     case "BORE": {
       const {
         layers,
+        recordCount,
         headers,
         warnings: parseWarnings,
-      } = parseGefBoreData(gefMap.data, gefMap.headers.headers);
+      } = parseGefBoreData(dataString, headersMap);
       const warnings = [
         ...parseWarnings,
-        ...generateCommonWarnings(filename, headers, gefMap.headers.headers),
+        ...generateCommonWarnings(
+          filename,
+          fileType,
+          headers,
+          headersMap,
+          recordCount,
+        ),
       ];
       const processed = processBoreMetadata(filename, headers);
 
@@ -685,11 +846,17 @@ export async function parseGefFile(
         columnInfo,
         headers,
         warnings: parseWarnings,
-      } = parseGefDissData(gefMap.data, gefMap.headers.headers);
+      } = parseGefDissData(dataString, headersMap);
       const warnings = [
         ...parseWarnings,
-        ...generateCommonWarnings(filename, headers, gefMap.headers.headers),
-        ...generateDissWarnings(filename, headers),
+        ...generateCommonWarnings(
+          filename,
+          fileType,
+          headers,
+          headersMap,
+          data.length,
+        ),
+        ...generateDissWarnings(filename, headers, data),
       ];
       const processed = processDissMetadata(filename, headers, columnInfo);
 

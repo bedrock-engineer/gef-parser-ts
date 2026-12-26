@@ -1,7 +1,9 @@
 import { addComputedDepthColumns, type CptRow } from "./depth-correction.js";
 import {
   buildColumnMap,
+  checkColumnMinMax,
   checkDuplicateQuantities,
+  hasColumnText,
   parseGefRecords,
   processCommonFields,
 } from "./gef-common.js";
@@ -339,7 +341,7 @@ export function findCptMeasurementVariable(
  * Decode a standardized code for a CPT measurement text variable
  * Returns formatted string like "Measured, surveying (MMET)" or the original text if no match
  */
-function decodeMeasurementText(
+export function decodeMeasurementText(
   id: number,
   text: string,
   extension: GefExtension = "standard",
@@ -374,7 +376,7 @@ export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {
   const columnInfo = headers.COLUMNINFO ?? [];
 
   // Check if text column is allowed in data block (per GEF spec)
-  const hasTextColumn = headers.COLUMNTEXT?.[0] !== undefined;
+  const hasTextColumn = hasColumnText(headers.COLUMNTEXT);
 
   // Create void values map from parsed COLUMNVOID
   const voidValuesMap = new Map(
@@ -482,49 +484,6 @@ export function generateCptWarnings(
     ...checkColumnMinMax(headers.COLUMNMINMAX, data, columnInfo, filename),
   );
 
-  return warnings;
-}
-
-// Validate COLUMNMINMAX bounds if present
-function checkColumnMinMax(
-  columnMinMax: GefCptHeaders["COLUMNMINMAX"],
-  data: Array<CptRow> | undefined,
-  columnInfo: Array<ColumnInfo>,
-  filename: string,
-): Array<GefWarning> {
-  const warnings: Array<GefWarning> = [];
-  if (columnMinMax && data && data.length > 0) {
-    for (const { columnNumber, min, max } of columnMinMax) {
-      const colInfo = columnInfo.find((c) => c.colNum === columnNumber);
-      if (!colInfo) {
-        continue;
-      }
-
-      const values = data
-        .map((row) => row[colInfo.name])
-        .filter((v): v is number => v !== undefined);
-
-      if (values.length === 0) {
-        continue;
-      }
-
-      const actualMin = Math.min(...values);
-      const actualMax = Math.max(...values);
-
-      if (actualMin < min || actualMax > max) {
-        warnings.push({
-          type: "columnMinMaxExceeded",
-          filename,
-          columnNumber,
-          columnName: colInfo.name,
-          actualMin,
-          actualMax,
-          declaredMin: min,
-          declaredMax: max,
-        });
-      }
-    }
-  }
   return warnings;
 }
 

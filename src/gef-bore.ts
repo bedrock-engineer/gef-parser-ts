@@ -2,7 +2,9 @@ import { z } from "zod";
 import {
   BORE_LAYER_QUANTITY,
   decodeBoreCode,
+  isBoreCodeField,
   parseSoilCode,
+  splitBoreCodes,
   type SoilCode,
 } from "./gef-bore-codes.js";
 import {
@@ -91,6 +93,7 @@ export function processBoreMetadata(
     ...common,
     fileType: "BORE",
     specimens: parseGefBoreSpecimens(headers),
+    children: headers.CHILD ?? [],
     measurements: processBoreMeasurementVar(headers.MEASUREMENTVAR),
     texts: processBoreMeasurementText(headers.MEASUREMENTTEXT),
   };
@@ -211,7 +214,9 @@ function hydrateSoil(
   // Decode the layer as one code string, so only the leading token sits in
   // the grondsoort position and every following code decodes as a qualifier.
   const soilText = decodeBoreCode(
-    [soilCode, ...additionalCodes].filter((code) => code.length > 0).join(" "),
+    [soilCode, ...additionalCodes.flatMap(splitBoreCodes)]
+      .filter((code) => code.length > 0)
+      .join(" "),
   );
   return { soil, soilText };
 }
@@ -294,6 +299,8 @@ export function parseGefBoreData(
   headersMap: GEFHeadersMap,
 ): {
   layers: Array<BoreLayer>;
+  /** Records in the data block, including any left out of `layers` */
+  recordCount: number;
   headers: GefBoreHeaders;
   warnings: Array<GefWarning>;
 } {
@@ -328,13 +335,15 @@ export function parseGefBoreData(
 
   const layers: Array<BoreLayer> = records.map((record, recordIndex) => {
     const lineNumber = recordLineNumbers[recordIndex] ?? 0;
-    const parts = record
-      .split(columnSeparator)
-      .map((p) => p.trim())
-      .filter((p) => p !== "");
+    const parts = record.split(columnSeparator).map((p) => p.trim());
 
     // Parse numeric columns (first N columns based on COLUMNINFO) with Zod validation
     const columnValues = parts.slice(0, columnInfo.length).map((val, index) => {
+      // An empty field is a missing value
+      if (val === "") {
+        return null;
+      }
+
       // Try to parse as number using Zod
       const result = z.coerce.number().safeParse(val);
 
@@ -363,8 +372,8 @@ export function parseGefBoreData(
     // Parse text columns (remaining parts, strip quotes)
     const textParts = parts
       .slice(columnInfo.length)
-      .map((t) => t.replace(/^'|'$/g, "").trim())
-      .filter((t) => t.length > 0);
+      .filter((t) => t !== "")
+      .map((t) => t.replace(/^'|'$/g, "").trim());
 
     // Helper to find column value by quantity number
     const getValueByQuantity = (quantityNumber: number): number | null => {
@@ -393,20 +402,13 @@ export function parseGefBoreData(
 
     // First text part is the main soil code
     const soilCode = textParts[0] ?? "";
-    const additionalCodes = textParts.slice(1);
+    const otherParts = textParts.slice(1).filter((t) => t !== "");
+    const additionalCodes = otherParts.filter((t) => isBoreCodeField(t));
+    // Whatever isn't a code is the driller's free-text remark
+    const remarks = otherParts.filter((t) => !isBoreCodeField(t));
+    const description = remarks.length > 0 ? remarks.join(", ") : undefined;
 
-    // Check if last additional code is a description (not a standard code)
-    let description: string | undefined;
-    if (additionalCodes.length > 0) {
-      const lastCode = additionalCodes[additionalCodes.length - 1];
-      // If it contains spaces or is longer than typical codes, treat as description
-      if (lastCode && (lastCode.includes(" ") || lastCode.length > 10)) {
-        description = additionalCodes.pop();
-      }
-    }
-
-    // Hydrate soil structure + decoded text from the remaining coded tokens
-    // (free-text remark already popped into `description`).
+    // Hydrate soil structure + decoded text from the coded fields only
     const { soil, soilText } = hydrateSoil(soilCode, additionalCodes);
 
     return {
@@ -458,7 +460,12 @@ export function parseGefBoreData(
     return true;
   });
 
-  return { layers: validLayers, headers, warnings };
+  return {
+    layers: validLayers,
+    recordCount: records.length,
+    headers,
+    warnings,
+  };
 }
 
 export function parseGefBoreSpecimens(

@@ -428,7 +428,7 @@ export const LAYERING: Record<string, string> = {
 };
 
 /** Table 2.36: Geologische interpretatie
- * 
+ *
  * In de NEN 5104 is vastgelegd dat de classificatie van grondsoorten uitsluitend plaats vindt op basis
  * van de fracties die in de classificatiedriehoeken zijn vastgelegd. Daarmee is het niet meer mogelijk om
  * een aantal termen te gebruiken die traditioneel vaak in boorbeschrijvingen werden gebruikt. Een aantal
@@ -517,6 +517,43 @@ const QUALIFIER_CODES: Record<string, string> = {
   ...GEOLOGICAL_INTERPRETATION,
 };
 
+// Munsell colour, e.g. "10YR5/6" (Tabel 2.20 allows them besides the codes)
+const MUNSELL_PATTERN = /^\d+(\.\d+)?[A-Z]{1,2}\d+(\.\d+)?\/\d+(\.\d+)?$/;
+
+/** Split a layer's code field into its codes; tolerates "DEZ, TW" */
+export function splitBoreCodes(field: string): Array<string> {
+  return field.split(/[\s,]+/).filter(Boolean);
+}
+
+/**
+ * Whether a text field of a borehole layer holds codes rather than a free
+ * remark. The spec gives each its own position, but real files put several code
+ * fields in a row or a remark straight after the soil code, so this goes by
+ * content. Codes are uppercase; one that is not in the spec still counts when
+ * it stands alone or among as many known codes.
+ */
+export function isBoreCodeField(field: string): boolean {
+  const codes = splitBoreCodes(field);
+  const isKnown = (code: string) => {
+    if (Object.hasOwn(QUALIFIER_CODES, code) || MUNSELL_PATTERN.test(code)) {
+      return true;
+    }
+    const { main, admixtures } = parseSoilCode(code);
+    return (
+      main !== "" &&
+      `${main}${admixtures.map((a) => `${a.letter}${a.grade ?? ""}`).join("")}` ===
+        code &&
+      admixtures.every((a) => ADMIX_LETTERS.has(a.letter))
+    );
+  };
+
+  const unknown = codes.filter((code) => !isKnown(code));
+  return (
+    unknown.every((code) => /^[A-Z][A-Z0-9]{0,4}$/.test(code)) &&
+    (codes.length === 1 || unknown.length <= codes.length / 2)
+  );
+}
+
 // --- Lookups derived from the vocabulary (never hand-maintained) -------------
 
 /** Dutch main-soil noun -> code letter, for description parsing. */
@@ -584,7 +621,7 @@ export function parseSoilDescription(description: string): SoilCode {
   // real NEN 5104 letter, so Dutch words ("Klei" -> l/e/i) don't slip through.
   // Special no-data codes (NBE, GM) pass through as well.
   const direct = parseSoilCode(trimmed);
-  
+
   if (
     (direct.main &&
       direct.qualifiers.length === 0 &&
@@ -755,7 +792,7 @@ function admixtureGradeWord(
   if (main === "V" && grade === 3 && (letter === "k" || letter === "z")) {
     return "matig";
   }
-  
+
   return NEN5104_GRADES[grade];
 }
 
@@ -781,7 +818,7 @@ function describeLithology({ lithology, main, admixtures }: SoilCode): string {
   const parts = [capitalize(mainName)];
   for (const admixture of admixtures) {
     const spec = NEN5104_ADMIXTURES[admixture.letter];
-    
+
     if (spec === undefined) {
       continue; // unknown admixture letter — skip, keep the rest readable
     }

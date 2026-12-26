@@ -479,3 +479,338 @@ describe('Tabel 2.15 text matches the composed grammar', () => {
   }
 });
 
+
+describe('GEF syntax shared by all file types (example_cpt.gef variants)', async () => {
+  const content = readFileSync(join(__dirname, 'example_cpt.gef'), 'utf-8');
+  const withHeader = (header) =>
+    parseGefFile(content.replace('#EOH=', `${header}\n#EOH=`), 'syntax.gef');
+
+  test('comma in a MEASUREMENTVAR description does not reject the file', async () => {
+    const cpt = await withHeader('#MEASUREMENTVAR= 19, 37, degrees, angle, X and North');
+    assert.equal(
+      cpt.headers.MEASUREMENTVAR.find((v) => v.id === 19).description,
+      'angle, X and North',
+    );
+  });
+
+  test('comma in a company address does not reject the file', async () => {
+    const cpt = await parseGefFile(
+      content.replace(/#COMPANYID=.*/, '#COMPANYID= Boor BV, Straat 1, Delft, 31'),
+      'company.gef',
+    );
+    assert.deepEqual(cpt.processed.company, {
+      name: 'Boor BV',
+      address: 'Straat 1, Delft',
+      countryCode: '31',
+    });
+  });
+
+  test('escaped special characters are unescaped', async () => {
+    const cpt = await withHeader(
+      '#MEASUREMENTTEXT= 22, a\\, b \\#3 h \\= 1 c\\\\d, opmerking',
+    );
+    const text = cpt.headers.MEASUREMENTTEXT.find((t) => t.id === 22);
+    assert.equal(text.text, 'a, b #3 h = 1 c\\d');
+    assert.deepEqual(text.extra, ['opmerking']);
+  });
+
+  const small = (headers, rows) =>
+    parseGefFile(
+      [
+        '#GEFID= 1,1,0',
+        '#REPORTCODE= GEF-CPT-Report,1,1,2',
+        '#COLUMN= 3',
+        '#COLUMNINFO= 1, m, lengte, 1',
+        '#COLUMNINFO= 2, MPa, conus, 2',
+        '#COLUMNINFO= 3, MPa, wrijving, 3',
+        ...headers,
+        '#EOH=',
+        ...rows,
+        '',
+      ].join('\n'),
+      'small.gef',
+    );
+
+  test('an empty field keeps its column', async () => {
+    const cpt = await small(['#COLUMNSEPARATOR= ;'], ['0.5;;5.1', '1.0;2.0;3.0;']);
+    assert.equal(cpt.data[0].conus, null);
+    assert.equal(cpt.data[0].wrijving, 5.1);
+    assert.deepEqual(
+      cpt.warnings.filter((w) => w.type === 'missingColumns').map((w) => w.found),
+      [2],
+    );
+  });
+
+  test('comma works as column separator', async () => {
+    const cpt = await small(['#COLUMNSEPARATOR= ,'], ['0.5,1.5,2.5']);
+    assert.equal(cpt.data[0].conus, 1.5);
+    assert.equal(cpt.data[0].wrijving, 2.5);
+  });
+
+  test('COLUMNTEXT 0 means no text column', async () => {
+    for (const [state, comment] of [[0, undefined], [1, 'steen']]) {
+      const cpt = await small(
+        ['#COLUMNSEPARATOR= ;', `#COLUMNTEXT= ${state}, x`],
+        ['1;2;3;steen'],
+      );
+      assert.equal(cpt.data[0].comment, comment);
+      assert.equal(
+        cpt.warnings.some((w) => w.type === 'missingColumnTextHeader'),
+        state === 0,
+      );
+    }
+  });
+
+  test('missing compulsory items and a wrong LASTSCAN give warnings', async () => {
+    const cpt = await small(['#LASTSCAN= 5'], ['1 2 3']);
+    const missing = cpt.warnings
+      .filter((w) => w.type === 'missingHeader')
+      .map((w) => w.header);
+    for (const header of ['COMPANYID', 'FILEDATE', 'FILEOWNER', 'PROJECTID', 'TESTID']) {
+      assert.ok(missing.includes(header), header);
+    }
+    assert.ok(!missing.includes('LASTSCAN'));
+    assert.ok(cpt.warnings.some((w) => w.type === 'missingMeasurementText' && w.id === 9));
+    const scans = cpt.warnings.find((w) => w.type === 'scanCountMismatch');
+    assert.deepEqual([scans.declared, scans.actual], [5, 1]);
+  });
+
+  test('void values do not count for COLUMNMINMAX', async () => {
+    const cpt = await small(
+      ['#COLUMNVOID= 2, -1', '#COLUMNMINMAX= 2, 1, 5'],
+      ['1 -1 3', '2 4 3'],
+    );
+    assert.ok(!cpt.warnings.some((w) => w.type === 'columnMinMaxExceeded'));
+  });
+
+  test('CPT 1.0.0 names its report type in PROCEDURECODE', async () => {
+    const cpt = await parseGefFile(
+      '#GEFID= 1,0,0\n#PROCEDURECODE= GEF-CPT-Report,1,0,0\n#EOH=\n',
+      'old.gef',
+    );
+    assert.equal(cpt.fileType, 'CPT');
+    assert.equal(cpt.processed.reportCode, 'GEF-CPT-Report v1.0.0');
+    assert.ok(!cpt.warnings.some((w) => w.header === 'REPORTCODE'));
+    // Only compulsory from 1.1.0 on
+    assert.ok(!cpt.warnings.some((w) => w.type === 'missingMeasurementText'));
+  });
+
+  test('PROCEDURECODE decides when there is no REPORTCODE, else it is ignored', async () => {
+    const file = (lines) => parseGefFile(`#GEFID= 1,1,0\n${lines}\n#EOH=\n`, 'x.gef');
+    const diss = await file('#PROCEDURECODE= GEF-DISS-Report,1,0,0');
+    assert.equal(diss.fileType, 'DISS');
+    const cpt = await file(
+      '#PROCEDURECODE= GEF-DISS-Report,1,0,0\n#REPORTCODE= GEF-CPT-Report,1,1,0',
+    );
+    assert.equal(cpt.fileType, 'CPT');
+    assert.equal((await file('#PROCEDURECODE= eigen')).fileType, 'CPT');
+  });
+
+  test('short system codes: 0 is 00000', async () => {
+    const cpt = await small(['#XYID= 0, 15, 20', '#ZID= 0, -2.54'], ['1 2 3']);
+    assert.equal(cpt.processed.location.coordinateSystem.code, '00000');
+    assert.equal(cpt.processed.elevation.heightSystem.code, '00000');
+    assert.ok(!cpt.warnings.some((w) => w.type.startsWith('unknown')));
+  });
+
+  // Expected values from PROJ, EPSG:1311 (ED50 to WGS 84 (18))
+  test('UTM codes are ED50 with central meridians 3°E and 9°E', async () => {
+    for (const [code, epsg, lon, lat] of [
+      ['31001', 'EPSG:23031', 2.99866128, 51.98877768],
+      ['31002', 'EPSG:23032', 8.99881184, 51.98883989],
+    ]) {
+      const cpt = await small([`#XYID= ${code}, 500000, 5760000`], ['1 2 3']);
+      const { coordinateSystem, wgs84 } = cpt.processed.location;
+      assert.equal(coordinateSystem.epsg, epsg);
+      assert.ok(Math.abs(wgs84.lon - lon) < 1e-6, `${code} lon ${wgs84.lon}`);
+      assert.ok(Math.abs(wgs84.lat - lat) < 1e-6, `${code} lat ${wgs84.lat}`);
+    }
+  });
+
+  test('trueDepth uses the inclination components when there is no resultant', async () => {
+    const depth = async (columns, row) => {
+      const cpt = await parseGefFile(
+        [
+          '#GEFID= 1,1,0',
+          '#COLUMNINFO= 1, m, lengte, 1',
+          ...columns,
+          '#EOH=',
+          `0 ${row}`,
+          `10 ${row}`,
+          '',
+        ].join('\n'),
+        'incl.gef',
+      );
+      return cpt.data[1].trueDepth;
+    };
+    const component = (id, q) => `#COLUMNINFO= ${id}, degrees, h${q}, ${q}`;
+    // tan²(30°) + tan²(30°) = 2/3, so cos = sqrt(3/5)
+    const expected = 10 * Math.sqrt(3 / 5);
+    for (const [a, b] of [[9, 10], [21, 22]]) {
+      const actual = await depth([component(2, a), component(3, b)], '30 -30');
+      assert.ok(Math.abs(actual - expected) < 1e-9);
+    }
+    assert.ok(Math.abs((await depth([component(2, 8)], '60')) - 5) < 1e-9);
+    assert.equal(await depth([component(2, 9)], '30'), 10);
+  });
+
+  test('temperature (quantity 39) is a known column', async () => {
+    const cpt = await parse('example_cpt.gef');
+    assert.equal(cpt.processed.columns.temperature.columnName, 'temperatuur');
+  });
+});
+
+describe('BORE against the GEF-BORE-Report 1.0.0 spec', async () => {
+  const content = readFileSync(join(__dirname, 'example_bore.gef'), 'utf-8');
+  const bore = await parse('example_bore.gef');
+  const withLayer = async (text) => {
+    const file = await parseGefFile(
+      content.replace(/^0\.55;1\.98.*$/m, `0.55;1.98;0.0;70;${text};!`),
+      'layer.gef',
+    );
+    return file.layers.find((l) => l.depthTop === 0.55);
+  };
+
+  test('a last field with several codes is decoded, not taken as remark', () => {
+    const layer = bore.layers.find((l) => l.depthTop === 7.77);
+    assert.deepEqual(layer.additionalCodes, ['STKL TBR GR GC2 KR']);
+    assert.equal(layer.description, undefined);
+    assert.ok(layer.soilText.includes('met kleilagen'));
+    assert.ok(layer.soilText.includes('grijs'));
+  });
+
+  test('a remark is kept out of the codes, whatever its length', async () => {
+    const layer = await withLayer("'Ks3';'NA';'schelpjes'");
+    assert.equal(layer.description, 'schelpjes');
+    assert.deepEqual(layer.additionalCodes, ['NA']);
+    assert.ok(!layer.soilText.includes('schelpjes'));
+  });
+
+  test('empty code field, Munsell colour, comma-separated and unknown codes', async () => {
+    const remark = await withLayer("'Zs3';'';'Ondergrens geleidelijk'");
+    assert.deepEqual(remark.additionalCodes, []);
+    assert.equal(remark.description, 'Ondergrens geleidelijk');
+    for (const codes of ['10YR5/6', 'DEZ, TW', 'XYZ', 'GR XYZ']) {
+      const layer = await withLayer(`'Zs3';'${codes}'`);
+      assert.deepEqual(layer.additionalCodes, [codes]);
+      assert.equal(layer.description, undefined);
+    }
+  });
+
+  test('several code fields and a remark right after the soil code (DINO)', async () => {
+    const { layers } = await parse('B61F3158.gef');
+    assert.equal(layers[1].description, 'grijze klei');
+    assert.deepEqual(layers[1].additionalCodes, []);
+    assert.deepEqual(layers[3].additionalCodes, ['LI GR', 'VGMH', 'KAS']);
+    assert.equal(layers[3].description, 'laagje blauwzwarte vuursteen');
+  });
+
+  test('an empty numeric field keeps its column', async () => {
+    const file = await parseGefFile(
+      content.replace(/^0\.55;1\.98.*$/m, "0.55;1.98;;70;'Ks3';!"),
+      'empty.gef',
+    );
+    const layer = file.layers[1];
+    assert.equal(layer.sandMedian, null);
+    assert.equal(layer.siltPercent, 70);
+    assert.equal(layer.soilCode, 'Ks3');
+  });
+
+  test('local reference level is text 8, with 9 as fallback', async () => {
+    const local = content.replace(/#ZID.*/, '#ZID= 00000, 1.0');
+    const without = await parseGefFile(local, 'zid.gef');
+    assert.ok(without.processed.elevation.localReference.startsWith('maaiveld'));
+    const withText = await parseGefFile(
+      local.replace('#EOH', '#MEASUREMENTTEXT= 8, putdeksel\n#EOH'),
+      'zid.gef',
+    );
+    assert.equal(withText.processed.elevation.localReference, 'putdeksel');
+  });
+
+  test('child files are exposed', async () => {
+    const file = await parseGefFile(
+      content.replace('#EOH', '#CHILD= 1, sapro1.gef, 1.25, m, plaats monster, 1\n#EOH'),
+      'child.gef',
+    );
+    assert.equal(file.processed.children[0].reference, 'sapro1.gef');
+  });
+
+  test('companion reports are refused instead of read as a borehole', async () => {
+    const withReport = (name) =>
+      parseGefFile(content.replace('GEF-BORE-Report', name), 'report.gef');
+    await assert.rejects(withReport('GEF-BORE-CHILD'), /boreChildReportNotSupported/);
+    await assert.rejects(withReport('GEF-BOREHOLE-Report'), /boreholeReportNotSupported/);
+  });
+
+  test('NEN 5104 makes more texts compulsory', async () => {
+    const ids = async (code) => {
+      const file = await parseGefFile(
+        `#GEFID= 1,0,0\n#REPORTCODE= GEF-BORE-Report,1,0,0\n#MEASUREMENTCODE= ${code}\n#EOH=\n`,
+        'nen.gef',
+      );
+      return file.warnings
+        .filter((w) => w.type === 'missingMeasurementText')
+        .map((w) => w.id);
+    };
+    assert.deepEqual(await ids('NEN5104, 1, 0, 0'), [3, 5, 6, 9, 13, 16, 31]);
+    assert.deepEqual(await ids('Onbekend'), [9]);
+  });
+});
+
+describe('DISS against the GEF-DISS-Report 1.0.0 spec', async () => {
+  // The spec's minimal file (section 4.1), abridged
+  const headers = [
+    '#GEFID= 1, 1, 0',
+    '#PARENT= 14.gef, 10.08, m, penetration length, 1',
+    '#COLUMN= 3',
+    '#COLUMNINFO= 1, s, time, 21',
+    '#COLUMNINFO= 2, MPa, Pore pressure u2, 6',
+    '#COLUMNINFO= 3, MPa, Cone resistance, 2',
+    '#REPORTCODE= GEF-DISS-Report, 1, 0, 0',
+  ];
+  const parseDiss = (lines) =>
+    parseGefFile([...lines, '#EOH=', '0 0.1 5.0', '1 0.2 4.0', ''].join('\n'), 'd.gef');
+  const quantities = (file) =>
+    file.warnings
+      .filter((w) => w.type === 'missingRequiredColumn')
+      .map((w) => w.quantityNumber);
+
+  test('quantity 21 is time, not an inclination', async () => {
+    const diss = await parseDiss(headers);
+    assert.equal(
+      diss.processed.columns.timeSinceStartOfDissipationTest.columnName,
+      'time',
+    );
+    assert.equal(diss.processed.columns.inclinationInXDirection, undefined);
+    assert.deepEqual(quantities(diss), []);
+  });
+
+  test('missing columns and compulsory items give warnings', async () => {
+    const diss = await parseDiss(
+      headers.filter((h) => !/PARENT|, 21$|, 6$|, 2$/.test(h)).concat(
+        '#COLUMNINFO= 1, m, length, 1',
+      ),
+    );
+    assert.deepEqual(quantities(diss), [21, 2, 6]);
+    assert.ok(diss.warnings.some((w) => w.type === 'missingHeader' && w.header === 'PARENT'));
+    const ids = (type) => diss.warnings.filter((w) => w.type === type).map((w) => w.id);
+    assert.deepEqual(ids('missingMeasurementText'), [4, 5, 6, 9]);
+    assert.deepEqual(ids('missingMeasurementVar'), [1, 3, 12, 13]);
+  });
+
+  test('COLUMNMINMAX is checked and text codes are decoded', async () => {
+    const diss = await parseDiss([
+      ...headers,
+      '#COLUMNMINMAX= 3, 0, 4.5',
+      '#MEASUREMENTTEXT= 42, MMET, hoogtebepaling',
+    ]);
+    assert.ok(diss.warnings.some((w) => w.type === 'columnMinMaxExceeded'));
+    const text = Object.values(diss.processed.texts).find((t) => t.metadata.id === 42);
+    assert.ok(text.decoded.endsWith('(MMET)'));
+  });
+
+  test('BRO file with time as quantity 12 is complete', async () => {
+    const diss = await parse('example_diss.gef');
+    assert.deepEqual(diss.warnings, []);
+  });
+});

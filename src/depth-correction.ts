@@ -11,9 +11,48 @@ const QUANTITY_NUMBERS = {
   INCLINATION_NS: 9,
   INCLINATION_EW: 10,
   CORRECTED_DEPTH: 11,
+  INCLINATION_X: 21,
+  INCLINATION_Y: 22,
 } as const;
 
 const PRE_EXCAVATED_DEPTH_MEASUREMNTVAR_ID = 13;
+
+/**
+ * How to read a row's inclination from the vertical, in degrees: the resultant
+ * if the file has it, otherwise combined from a pair of perpendicular
+ * components (N-S and E-W, or X and Y). Null when the file has neither.
+ */
+function getInclinationReader(
+  columnInfo: Array<ColumnInfo>,
+): ((row: Record<string, number>) => number) | null {
+  const resultant = findColumnByQuantity(
+    columnInfo,
+    QUANTITY_NUMBERS.INCLINATION_RESULTANT,
+  );
+  if (resultant) {
+    return (row) => row[resultant.name] ?? 0;
+  }
+
+  const pairs = [
+    [QUANTITY_NUMBERS.INCLINATION_NS, QUANTITY_NUMBERS.INCLINATION_EW],
+    [QUANTITY_NUMBERS.INCLINATION_X, QUANTITY_NUMBERS.INCLINATION_Y],
+  ] as const;
+  for (const [a, b] of pairs) {
+    const colA = findColumnByQuantity(columnInfo, a);
+    const colB = findColumnByQuantity(columnInfo, b);
+    if (colA && colB) {
+      const tan = (degrees: number) => Math.tan((degrees * Math.PI) / 180);
+      return (row) =>
+        (Math.atan(
+          Math.hypot(tan(row[colA.name] ?? 0), tan(row[colB.name] ?? 0)),
+        ) *
+          180) /
+        Math.PI;
+    }
+  }
+
+  return null;
+}
 
 /**
  * Calculate true depth (corrected for inclination) from penetration length
@@ -46,10 +85,7 @@ function calculateTrueDepth(
     columnInfo,
     QUANTITY_NUMBERS.PENETRATION_LENGTH,
   );
-  const inclinationCol = findColumnByQuantity(
-    columnInfo,
-    QUANTITY_NUMBERS.INCLINATION_RESULTANT,
-  );
+  const readInclination = getInclinationReader(columnInfo);
 
   if (!penetrationCol) {
     // No penetration length, can't calculate
@@ -58,15 +94,13 @@ function calculateTrueDepth(
 
   const penetrationKey = penetrationCol.name;
 
-  if (!inclinationCol) {
+  if (!readInclination) {
     // No inclination data, true depth = penetration length
     return data.map((row) => ({
       ...row,
       trueDepth: Math.abs(row[penetrationKey] ?? 0),
     }));
   }
-
-  const inclinationKey = inclinationCol.name;
 
   // Calculate corrected depth using inclination
   // depth_i = sum(cos(inclination_j) * (penetration_j - penetration_{j-1}))
@@ -77,7 +111,7 @@ function calculateTrueDepth(
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const row = data[i]!;
     const penetration = row[penetrationKey] ?? 0;
-    const inclinationDeg = row[inclinationKey] ?? 0;
+    const inclinationDeg = readInclination(row);
 
     if (i === 0) {
       // First row: depth = penetration length

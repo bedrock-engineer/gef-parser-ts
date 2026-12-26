@@ -139,8 +139,25 @@ export const boreMeasurementTextVariables: Record<
     standardizedCodes: null,
   },
 
-  9: {
+  7: {
+    description: "Locaal coördinatensysteem",
+    category: "reference_system",
+    required: false,
+    standardizedCodes: null,
+  },
+
+  8: {
     description: "Locaal referentiesysteem",
+    category: "reference_system",
+    required: false,
+    standardizedCodes: null,
+  },
+
+  // Tabel 2.13 of the spec calls this "Locaal referentiesysteem", but par.
+  // 2.2.2.5, par. 2.2.4.4 and all its examples use 9 for the fixed level and 8
+  // for the local reference system
+  9: {
+    description: "Vast horizontaal niveau",
     category: "reference_system",
     required: true,
     standardizedCodes: null,

@@ -1,6 +1,8 @@
 import {
   buildColumnMap,
+  checkColumnMinMax,
   checkDuplicateQuantities,
+  hasColumnText,
   parseGefRecords,
   processCommonFields,
   type GEFHeadersMap,
@@ -20,8 +22,9 @@ import {
 import {
   cptMeasurementVariables,
   cptMeasurementTextVariables,
-  cptColumnQuantities,
+  dissColumnQuantities,
 } from "./gef-cpt-spec.js";
+import { decodeMeasurementText } from "./gef-cpt.js";
 import type { GefWarning } from "./gef-warnings.js";
 
 export type DissRow = Record<string, number | string | null>;
@@ -57,7 +60,7 @@ export function parseGefDissData(
     recordSeparator,
     columnInfo,
     voidValues: voidValuesMap,
-    hasTextColumn: headers.COLUMNTEXT?.[0] !== undefined,
+    hasTextColumn: hasColumnText(headers.COLUMNTEXT),
   });
   const data = rows as Array<DissRow>;
 
@@ -109,11 +112,13 @@ export function processDissMetadata(
   }
 
   const texts: Record<string, ProcessedText> = {};
-  
+
   if (headers.MEASUREMENTTEXT) {
     for (const mt of headers.MEASUREMENTTEXT) {
       const textInfo =
-        cptMeasurementTextVariables[mt.id as keyof typeof cptMeasurementTextVariables];
+        cptMeasurementTextVariables[
+          mt.id as keyof typeof cptMeasurementTextVariables
+        ];
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       if (!textInfo) {
         continue;
@@ -123,8 +128,10 @@ export function processDissMetadata(
         cptMeasurementTextVariables,
       );
       if (measurementTextKey) {
+        const decoded = decodeMeasurementText(mt.id, mt.text);
         texts[measurementTextKey] = {
           value: mt.text,
+          decoded: decoded !== mt.text ? decoded : undefined,
           metadata: {
             id: mt.id,
             category: textInfo.category,
@@ -146,16 +153,26 @@ export function processDissMetadata(
   return {
     ...common,
     fileType: "DISS",
-    columns: buildColumnMap(columnInfo, cptColumnQuantities),
+    columns: buildColumnMap(columnInfo, dissColumnQuantities),
     parent: headers.PARENT,
     measurements,
     texts,
   };
 }
 
+// Columns a dissipation test must have. Any quantity of a group will do: files
+// from the BRO give the time as 12 instead of 21, and one of the three pore
+// pressures is enough.
+const REQUIRED_COLUMNS = [
+  { quantityNumbers: [21, 12], name: "Time since start of dissipation test" },
+  { quantityNumbers: [2], name: "Cone resistance" },
+  { quantityNumbers: [6, 5, 7], name: "Pore pressure (u1, u2 or u3)" },
+];
+
 export function generateDissWarnings(
   filename: string,
   headers: GefDissHeaders,
+  data?: Array<DissRow>,
 ): Array<GefWarning> {
   const warnings: Array<GefWarning> = [];
 
@@ -166,7 +183,25 @@ export function generateDissWarnings(
   const columnInfo = headers.COLUMNINFO;
 
   warnings.push(
-    ...checkDuplicateQuantities(filename, columnInfo, cptColumnQuantities),
+    ...checkDuplicateQuantities(filename, columnInfo, dissColumnQuantities),
+  );
+
+  for (const { quantityNumbers, name } of REQUIRED_COLUMNS) {
+    const hasColumn = columnInfo.some((col) =>
+      quantityNumbers.includes(col.quantityNumber),
+    );
+    if (!hasColumn) {
+      warnings.push({
+        type: "missingRequiredColumn",
+        filename,
+        quantityNumber: quantityNumbers[0] ?? 0,
+        quantityName: name,
+      });
+    }
+  }
+
+  warnings.push(
+    ...checkColumnMinMax(headers.COLUMNMINMAX, data, columnInfo, filename),
   );
 
   return warnings;
