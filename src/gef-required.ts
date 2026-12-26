@@ -73,14 +73,14 @@ const REQUIRED: Record<GefFileType, ReadonlyArray<RequiredItem>> = {
     variable(12, "Type of cone penetration test"),
     variable(13, "Pre-excavated depth"),
   ],
-  // GEF-BORE-Report 1.0.0, Tabel 2.1 and (under NEN 5104) Tabel 2.3
+  // GEF-BORE-Report 1.0.0, Tabel 2.1 and (under NEN 5104) Tabel 2.3. Text 9
+  // (fixed horizontal level) is left out: files from DINO don't have it.
   BORE: [
     ...COMMON,
     { header: "COLUMNTEXT" },
     { header: "COLUMNSEPARATOR" },
     { header: "RECORDSEPARATOR" },
     { header: "MEASUREMENTCODE" },
-    text(9, "Fixed horizontal level"),
     text(3, "Place name", isNen5104),
     text(5, "Date of borehole description", isNen5104),
     text(6, "Person who described the layers", isNen5104),

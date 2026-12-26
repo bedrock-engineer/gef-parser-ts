@@ -700,7 +700,8 @@ describe('BORE against the GEF-BORE-Report 1.0.0 spec', async () => {
   });
 
   test('several code fields and a remark right after the soil code (DINO)', async () => {
-    const { layers } = await parse('B61F3158.gef');
+    const { layers, warnings } = await parse('B61F3158.gef');
+    assert.deepEqual(warnings, []);
     assert.equal(layers[1].description, 'grijze klei');
     assert.deepEqual(layers[1].additionalCodes, []);
     assert.deepEqual(layers[3].additionalCodes, ['LI GR', 'VGMH', 'KAS']);
@@ -755,8 +756,8 @@ describe('BORE against the GEF-BORE-Report 1.0.0 spec', async () => {
         .map((w) => w.id)
         .sort((a, b) => a - b);
     };
-    assert.deepEqual(await ids('NEN5104, 1, 0, 0'), [3, 5, 6, 9, 13, 16, 31]);
-    assert.deepEqual(await ids('Onbekend'), [9]);
+    assert.deepEqual(await ids('NEN5104, 1, 0, 0'), [3, 5, 6, 13, 16, 31]);
+    assert.deepEqual(await ids('Onbekend'), []);
   });
 });
 
