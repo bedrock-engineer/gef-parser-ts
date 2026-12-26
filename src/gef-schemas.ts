@@ -411,11 +411,12 @@ export type MeasurementVar = z.infer<typeof measurementVarSchema>;
  * number have no comment: "2021, 05, 03" and "Bronhouder, 52605825, 31".
  */
 function joinTextValue(fields: Array<string>): string {
-  if (/^\d{4},\d{1,2},\d{1,2}$/.test(fields.join(","))) {
-    return fields.map((part) => part.padStart(2, "0")).join("-");
-  }
   const hasComment = fields.length > 1 && !/^\d+$/.test(fields.at(-1) ?? "");
-  return (hasComment ? fields.slice(0, -1) : fields).join(", ");
+  const parts = hasComment ? fields.slice(0, -1) : fields;
+  const isDate = /^\d{4},\d{1,2},\d{1,2}$/.test(parts.join(","));
+  return isDate
+    ? parts.map((part) => part.padStart(2, "0")).join("-")
+    : parts.join(", ");
 }
 
 const measurementTextSchema = z

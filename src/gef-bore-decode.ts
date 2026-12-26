@@ -86,13 +86,25 @@ export interface BoreCode {
   text: string;
 }
 
-/**
- * Every code table with the kind of its codes. When a code is in more than one
- * table the first wins, so the tables of the spec precede those of DINO.
- */
-const CODE_TABLES: ReadonlyArray<
+type CodeTables = ReadonlyArray<
   readonly [BoreCodeKind, Readonly<Record<string, string>>]
-> = [
+>;
+
+/** One index of all tables; a code in more than one keeps its first meaning */
+function indexCodes(tables: CodeTables): Map<string, BoreCode> {
+  const index = new Map<string, BoreCode>();
+  for (const [kind, table] of tables) {
+    for (const [code, text] of Object.entries(table)) {
+      if (!index.has(code)) {
+        index.set(code, { code, kind, text });
+      }
+    }
+  }
+  return index;
+}
+
+/** The codes of GEF-BORE-Report, with our additions */
+const GEF_CODES = indexCodes([
   ["soil", NEN5104_SOIL_CODES],
   ["soil", NON_STANDARD_SOIL_CODES],
   ["soil", ADDITIONAL_SOIL_CODES],
@@ -116,6 +128,9 @@ const CODE_TABLES: ReadonlyArray<
   ["layering", LAYERING],
   ["geologicalInterpretation", GEOLOGICAL_INTERPRETATION],
   ["formation", STRATIGRAPHIC_UNITS],
+]);
+
+const DINO_CODES = indexCodes([
   ["soil", dino.DINO_SOILS],
   ["coarseAdmixture", dino.DINO_COARSE_ADMIXTURES],
   ["sublayer", dino.DINO_SUBLAYERS],
@@ -142,27 +157,18 @@ const CODE_TABLES: ReadonlyArray<
   ["trend", dino.DINO_TRENDS],
   ["pedology", dino.DINO_PEDOLOGY],
   ["geologicalInterpretation", dino.DINO_GEOLOGICAL_INTERPRETATIONS],
-];
-
-const CODE_INDEX = new Map<string, BoreCode>();
-for (const [kind, table] of CODE_TABLES) {
-  for (const [code, text] of Object.entries(table)) {
-    if (!CODE_INDEX.has(code)) {
-      CODE_INDEX.set(code, { code, kind, text });
-    }
-  }
-}
+]);
 
 // Munsell colour, e.g. "10YR5/6"
 const MUNSELL_PATTERN = /^\d+(\.\d+)?[A-Z]{1,2}\d+(\.\d+)?\/\d+(\.\d+)?$/;
 
 /**
- * Look up a single code of a borehole layer. Handles the codes of the spec's
- * tables, NEN 5104 soil codes composed from their parts ("Ks1h3") and Munsell
+ * Look up a single code of a borehole layer. Handles the codes of GEF-BORE-Report
+ * and DINO, NEN 5104 soil codes composed from their parts ("Ks1h3") and Munsell
  * colours. Undefined when the code is none of these.
  */
 function findBoreCode(code: string): BoreCode | undefined {
-  const known = CODE_INDEX.get(code);
+  const known = GEF_CODES.get(code) ?? DINO_CODES.get(code);
   if (known) {
     return known;
   }
@@ -176,9 +182,12 @@ function findBoreCode(code: string): BoreCode | undefined {
   return undefined;
 }
 
-/** findBoreCode for codes at a place where only codes are expected */
+/**
+ * findBoreCode for codes at a place where only codes are expected. DINO codes
+ * must be in uppercase: "Lst" is a sloppy soil code, not LST "leisteen".
+ */
 function findBoreCodeAnyCase(code: string): BoreCode | undefined {
-  return findBoreCode(code) ?? CODE_INDEX.get(code.toUpperCase());
+  return findBoreCode(code) ?? GEF_CODES.get(code.toUpperCase());
 }
 
 /** Whether the soil code grammar accounts for all of `code` */

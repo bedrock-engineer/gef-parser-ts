@@ -925,6 +925,8 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
       ['plantRemains', 'sublayer', 'admixture', 'neoformation', 'trend', 'layerBoundary'],
     );
     assert.equal(decodeBoreCode('NBE VUS'), 'niet benoemd, vuursteen');
+    // Only in uppercase, so that sloppy soil codes stay soil codes
+    assert.equal(decodeBoreCode('Lst'), 'Leem, siltig');
   });
 
   test('DINO codes only clash with ours for PL and ST, where ours win', () => {
@@ -961,12 +963,14 @@ describe('text values with commas', () => {
       [
         '#MEASUREMENTTEXT= 23, Hoorn, W., naam boormeester',
         '#SPECIMENTEXT= 1, nat, vies, opmerking',
+        '#MEASUREMENTTEXT= 16, 2001, 11, 4, datum boring',
         '#EOH',
       ].join('\n'),
     );
     const { texts, specimens } = (await parseGefFile(content, 'bore.gef')).processed;
     assert.equal(texts.boormeester.value, 'Hoorn, W.');
     assert.equal(texts.vastHorizontaalNiveau.value, 'maaiveld');
+    assert.equal(texts.datumBoring.value, '2001-11-04');
     assert.deepEqual(specimens[0].remarks, ['nat, vies']);
   });
 
