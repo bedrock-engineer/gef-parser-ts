@@ -113,14 +113,15 @@ const gefData = await parseGefFile(content, "file.gef");
 | `"BORE"`   | `GefBoreData` | `layers: BoreLayer[]` | specimens at `processed.specimens`                             |
 | `"DISS"`   | `GefDissData` | `data: DissRow[]`     | also `columnInfo`                                              |
 
-A `BoreLayer` has its codes decoded to a Dutch sentence (`soilText`) and grouped by meaning (`details`):
+A `BoreLayer` has its codes decoded to a Dutch sentence (`soilText`) and grouped by the characteristic they describe (`details`):
 
 ```typescript
 // 'Zs1 GCZ';'STKL TBR GR KR'
 layer.soilText; // "Zand, zwak siltig, glauconietzand, met kleilagen, bruin-grijs, Formatie van Kreftenheye"
 layer.details.colors; // [{ secondary: "TBR", main: "GR", text: "bruin-grijs" }]
-layer.details.formations; // [{ code: "KR", kind: "formation", text: "Formatie van Kreftenheye" }]
-layer.details.other; // remaining codes, each with a `kind` such as "layering"
+layer.details.formations; // [{ code: "KR", text: "Formatie van Kreftenheye" }]
+layer.details.layering; // [{ code: "STKL", text: "met kleilagen" }]
+layer.details.sandMedianClass; // undefined: the layer has no code for it
 layer.details.unknown; // codes known from neither the GEF-BORE spec nor DINO
 layer.description; // the driller's free-text remark
 ```

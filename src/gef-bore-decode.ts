@@ -40,16 +40,20 @@ import * as dino from "./gef-bore-dino-codes.js";
 // Step 1: codes
 // =============================================================================
 
-export type BoreCodeKind =
+/** Codes that together form one colour, see BoreColor */
+type ColorKind =
+  "colorIntensity" | "secondaryColor" | "mainColor" | "munsellColor";
+
+/**
+ * What a code describes: one per characteristic of par. 2.3.2 of the spec, and
+ * further ones for DINO codes. Named as in the BRO where that has the same.
+ */
+type Characteristic =
   | "soil"
-  | "colorIntensity"
-  | "secondaryColor"
-  | "mainColor"
-  | "munsellColor"
-  | "sandMedian"
+  | "sandMedianClass"
   | "sandSpread"
   | "grainShape"
-  | "gravelMedian"
+  | "gravelMedianClass"
   | "gravelFraction"
   | "peatAmorphosity"
   | "peatType"
@@ -57,7 +61,7 @@ export type BoreCodeKind =
   | "sandCompaction"
   | "rockHardness"
   | "shellContent"
-  | "calciumContent"
+  | "carbonateContentClass"
   | "glauconiteContent"
   | "anthropogenicAdmixture"
   | "layering"
@@ -77,13 +81,18 @@ export type BoreCodeKind =
   | "layerBoundary"
   | "trend"
   | "pedology"
-  | "formation";
+  | "formations";
+
+type BoreCodeKind = ColorKind | Characteristic;
 
 export interface BoreCode {
   code: string;
-  kind: BoreCodeKind;
   /** Dutch text, e.g. "met kleilagen" */
   text: string;
+}
+
+interface KnownCode extends BoreCode {
+  kind: BoreCodeKind;
 }
 
 type CodeTables = ReadonlyArray<
@@ -91,8 +100,8 @@ type CodeTables = ReadonlyArray<
 >;
 
 /** One index of all tables; a code in more than one keeps its first meaning */
-function indexCodes(tables: CodeTables): Map<string, BoreCode> {
-  const index = new Map<string, BoreCode>();
+function indexCodes(tables: CodeTables): Map<string, KnownCode> {
+  const index = new Map<string, KnownCode>();
   for (const [kind, table] of tables) {
     for (const [code, text] of Object.entries(table)) {
       if (!index.has(code)) {
@@ -111,10 +120,10 @@ const GEF_CODES = indexCodes([
   ["colorIntensity", COLOR_INTENSITIES],
   ["secondaryColor", SECONDARY_COLORS],
   ["mainColor", MAIN_COLORS],
-  ["sandMedian", SAND_MEDIAN_CLASSES],
+  ["sandMedianClass", SAND_MEDIAN_CLASSES],
   ["sandSpread", SAND_SPREAD],
   ["grainShape", GRAIN_SHAPE],
-  ["gravelMedian", GRAVEL_MEDIAN_CLASSES],
+  ["gravelMedianClass", GRAVEL_MEDIAN_CLASSES],
   ["gravelFraction", GRAVEL_FRACTIONS],
   ["peatAmorphosity", PEAT_AMORPHOSITY],
   ["peatType", PEAT_TYPES],
@@ -122,12 +131,12 @@ const GEF_CODES = indexCodes([
   ["sandCompaction", SAND_COMPACTION],
   ["rockHardness", ROCK_HARDNESS],
   ["shellContent", SHELL_CONTENT],
-  ["calciumContent", CALCIUM_CONTENT],
+  ["carbonateContentClass", CALCIUM_CONTENT],
   ["glauconiteContent", GLAUCONITE_CONTENT],
   ["anthropogenicAdmixture", ANTHROPOGENIC_ADMIXTURES],
   ["layering", LAYERING],
   ["geologicalInterpretation", GEOLOGICAL_INTERPRETATION],
-  ["formation", STRATIGRAPHIC_UNITS],
+  ["formations", STRATIGRAPHIC_UNITS],
 ]);
 
 const DINO_CODES = indexCodes([
@@ -137,10 +146,10 @@ const DINO_CODES = indexCodes([
   ["sublayerThickness", dino.DINO_SUBLAYER_THICKNESS],
   ["mainColor", dino.DINO_MAIN_COLORS],
   ["mottles", dino.DINO_MOTTLES],
-  ["sandMedian", dino.DINO_SAND_MEDIANS],
+  ["sandMedianClass", dino.DINO_SAND_MEDIANS],
   ["sandSpread", dino.DINO_SAND_SPREAD],
   ["sandVariegation", dino.DINO_SAND_VARIEGATION],
-  ["gravelMedian", dino.DINO_GRAVEL_MEDIANS],
+  ["gravelMedianClass", dino.DINO_GRAVEL_MEDIANS],
   ["gravelFraction", dino.DINO_GRAVEL_FRACTIONS],
   ["gravelShape", dino.DINO_GRAVEL_SHAPES],
   ["gravelKind", dino.DINO_GRAVEL_KINDS],
@@ -157,7 +166,7 @@ const DINO_CODES = indexCodes([
   ["trend", dino.DINO_TRENDS],
   ["pedology", dino.DINO_PEDOLOGY],
   ["geologicalInterpretation", dino.DINO_GEOLOGICAL_INTERPRETATIONS],
-  ["formation", dino.DINO_STRATIGRAPHIC_UNITS],
+  ["formations", dino.DINO_STRATIGRAPHIC_UNITS],
 ]);
 
 // Munsell colour, e.g. "10YR5/6"
@@ -168,7 +177,7 @@ const MUNSELL_PATTERN = /^\d+(\.\d+)?[A-Z]{1,2}\d+(\.\d+)?\/\d+(\.\d+)?$/;
  * and DINO, NEN 5104 soil codes composed from their parts ("Ks1h3") and Munsell
  * colours. Undefined when the code is none of these.
  */
-function findBoreCode(code: string): BoreCode | undefined {
+function findBoreCode(code: string): KnownCode | undefined {
   const known = GEF_CODES.get(code) ?? DINO_CODES.get(code);
   if (known) {
     return known;
@@ -187,7 +196,7 @@ function findBoreCode(code: string): BoreCode | undefined {
  * findBoreCode for codes at a place where only codes are expected. DINO codes
  * must be in uppercase: "Lst" is a sloppy soil code, not LST "leisteen".
  */
-function findBoreCodeAnyCase(code: string): BoreCode | undefined {
+function findBoreCodeAnyCase(code: string): KnownCode | undefined {
   return findBoreCode(code) ?? GEF_CODES.get(code.toUpperCase());
 }
 
@@ -279,13 +288,15 @@ export interface BoreColor {
   text: string;
 }
 
-/** The codes of a layer after its soil code, grouped by meaning */
-export interface BoreLayerDetails {
+/**
+ * The codes of a layer after its soil code, by the characteristic they
+ * describe. Lists, because a layer can have several codes for one: "FN5 MG2" are
+ * two gravel fractions. A characteristic the layer has no code for is left out.
+ */
+export interface BoreLayerDetails extends Partial<
+  Record<Characteristic, Array<BoreCode>>
+> {
   colors: Array<BoreColor>;
-  /** Stratigraphic units, e.g. "Formatie van Kreftenheye" */
-  formations: Array<BoreCode>;
-  /** All other codes; `kind` says what each describes */
-  other: Array<BoreCode>;
   /** Codes that are not in any table */
   unknown: Array<string>;
 }
@@ -321,12 +332,7 @@ function decodeCodes(codes: Array<string>): {
   text: string;
   details: BoreLayerDetails;
 } {
-  const details: BoreLayerDetails = {
-    colors: [],
-    formations: [],
-    other: [],
-    unknown: [],
-  };
+  const details: BoreLayerDetails = { colors: [], unknown: [] };
   const texts: Array<string> = [];
 
   const soilText = findSoilText(codes[0] ?? "");
@@ -340,7 +346,7 @@ function decodeCodes(codes: Array<string>): {
     );
 
   let i = 0;
-  const take = (kind: BoreCodeKind) =>
+  const take = (kind: ColorKind) =>
     found[i]?.kind === kind ? found[i++] : undefined;
 
   while (i < found.length) {
@@ -371,10 +377,13 @@ function decodeCodes(codes: Array<string>): {
       details.unknown.push(code);
     } else if (kind === "munsellColor") {
       details.colors.push({ munsell: code, text });
-    } else if (kind === "formation") {
-      details.formations.push({ code, kind, text });
-    } else {
-      details.other.push({ code, kind, text });
+    } else if (
+      // Taken above, which the compiler can't tell
+      kind !== "colorIntensity" &&
+      kind !== "secondaryColor" &&
+      kind !== "mainColor"
+    ) {
+      (details[kind] ??= []).push({ code, text });
     }
   }
 

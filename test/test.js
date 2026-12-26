@@ -867,20 +867,23 @@ describe('colour codes form one colour (par. 2.3.2.2-2.3.2.4)', () => {
 });
 
 describe('structured layer decoding (decodeBoreLayer)', () => {
-  test('codes are grouped by meaning', () => {
+  test('codes are grouped by characteristic', () => {
     const layer = decodeBoreLayer(['Zs1 GCZ', 'STKL DO TBR GR KR', 'nat zand']);
-    assert.deepEqual(layer.details.colors, [
-      { intensity: 'DO', secondary: 'TBR', main: 'GR', text: 'donker bruin-grijs' },
-    ]);
-    assert.deepEqual(
-      layer.details.formations.map((f) => f.text),
-      ['Formatie van Kreftenheye'],
-    );
-    assert.deepEqual(
-      layer.details.other.map((c) => [c.code, c.kind]),
-      [['GCZ', 'soil'], ['STKL', 'layering']],
-    );
+    assert.deepEqual(layer.details, {
+      colors: [
+        { intensity: 'DO', secondary: 'TBR', main: 'GR', text: 'donker bruin-grijs' },
+      ],
+      soil: [{ code: 'GCZ', text: 'glauconietzand' }],
+      layering: [{ code: 'STKL', text: 'met kleilagen' }],
+      formations: [{ code: 'KR', text: 'Formatie van Kreftenheye' }],
+      unknown: [],
+    });
     assert.equal(layer.remark, 'nat zand');
+  });
+
+  test('a characteristic can have several codes', () => {
+    const { details } = decodeBoreLayer(['Gz2', 'FN5 MG2']);
+    assert.deepEqual(details.gravelFraction.map((c) => c.code), ['FN5', 'MG2']);
   });
 
   test('unknown codes are listed and stay in the text', () => {
@@ -908,7 +911,9 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
       layer.soilText,
       'Zand, zwak grindig, grijs, matig grof (O), weinig zeer grof grind',
     );
-    assert.equal(layer.details.other[0].kind, 'sandMedian');
+    assert.deepEqual(layer.details.sandMedianClass, [
+      { code: 'ZMGO', text: 'matig grof (O)' },
+    ]);
     assert.deepEqual(layer.details.unknown, []);
     assert.equal(layer.remark, 'M250-800');
   });
@@ -921,7 +926,7 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
         'ijzerconcreties, aan de basis grof, basis scherp',
     );
     assert.deepEqual(
-      layer.details.other.map((c) => c.kind),
+      Object.keys(layer.details).filter((key) => !['colors', 'unknown'].includes(key)),
       ['plantRemains', 'sublayer', 'admixture', 'neoformation', 'trend', 'layerBoundary'],
     );
     assert.equal(decodeBoreCode('NBE VUS'), 'niet benoemd, vuursteen');
@@ -931,7 +936,7 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
 
   test('members of a formation', () => {
     assert.deepEqual(decodeBoreLayer(['Zs1', 'BECA']).details.formations, [
-      { code: 'BECA', kind: 'formation', text: 'Laagpakket van Caberg' },
+      { code: 'BECA', text: 'Laagpakket van Caberg' },
     ]);
   });
 

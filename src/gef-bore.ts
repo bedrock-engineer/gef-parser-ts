@@ -182,10 +182,14 @@ export interface BoreLayer {
    * driller's remark, which stays in `description`.
    */
   soilText: string;
-  /** The codes of the layer by meaning: colours, formations and so on */
+  /** The codes of the layer by the characteristic they describe */
   details: BoreLayerDetails;
   description?: string;
   // Numeric properties (may be null/void)
+  /**
+   * As in the file. #COLUMNINFO says mm, but files are known to give µm: 270
+   * can only be µm, as sand is 0.063-2 mm.
+   */
   sandMedian?: number | null;
   gravelMedian?: number | null;
   clayPercent?: number | null;
