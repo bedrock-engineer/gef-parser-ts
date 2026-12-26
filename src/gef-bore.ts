@@ -150,10 +150,10 @@ function processBoreMeasurementText(
       );
 
       if (measurementVarKey) {
-        const decoded = decodeBoreMeasurementText(mt.id, mt.text);
+        const decoded = decodeBoreMeasurementText(mt.id, mt.value);
         texts[measurementVarKey] = {
-          value: mt.text,
-          decoded: decoded !== mt.text ? decoded : undefined,
+          value: mt.value,
+          decoded: decoded !== mt.value ? decoded : undefined,
           metadata: {
             id: mt.id,
             category: textInfo.category,
@@ -463,7 +463,7 @@ export function parseGefBoreSpecimens(
   // SPECIMENTEXT ids 1-5 are reserved for general remarks (apply to all specimens)
   const remarks = Array.from(
     { length: 5 },
-    (_, i) => textMap.get(i + 1)?.text,
+    (_, i) => textMap.get(i + 1)?.value,
   ).filter((d): d is string => Boolean(d));
 
   const specimens: Array<BoreSpecimen> = [];
@@ -496,13 +496,13 @@ export function parseGefBoreSpecimens(
       depthBottom: depthBottomVar?.value ?? 0,
       diameterMonster: diameterMonsterVar?.value ?? null,
       diameterMonstersteekapparaat: diameterApparaatVar?.value ?? null,
-      monstercode: monstercodeText?.text,
-      monsterdatum: monsterdatumText?.text,
-      monstertijd: monstertijdText?.text,
-      geroerdOngeroerd: geroerdText?.text,
-      monstersteekapparaat: monstersteekapparaatText?.text,
-      dikDunwandig: dikDunwandigText?.text,
-      monstermethode: monstermethodeText?.text,
+      monstercode: monstercodeText?.value,
+      monsterdatum: monsterdatumText?.value,
+      monstertijd: monstertijdText?.value,
+      geroerdOngeroerd: geroerdText?.value,
+      monstersteekapparaat: monstersteekapparaatText?.value,
+      dikDunwandig: dikDunwandigText?.value,
+      monstermethode: monstermethodeText?.value,
       // General remarks (SPECIMENTEXT 1-5) included in all specimens
       remarks: remarks.length > 0 ? remarks : undefined,
     };

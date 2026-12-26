@@ -128,10 +128,10 @@ export function processDissMetadata(
         cptMeasurementTextVariables,
       );
       if (measurementTextKey) {
-        const decoded = decodeMeasurementText(mt.id, mt.text);
+        const decoded = decodeMeasurementText(mt.id, mt.value);
         texts[measurementTextKey] = {
-          value: mt.text,
-          decoded: decoded !== mt.text ? decoded : undefined,
+          value: mt.value,
+          decoded: decoded !== mt.value ? decoded : undefined,
           metadata: {
             id: mt.id,
             category: textInfo.category,

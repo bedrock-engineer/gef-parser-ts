@@ -403,6 +403,21 @@ const measurementVarSchema = z
 
 export type MeasurementVar = z.infer<typeof measurementVarSchema>;
 
+/**
+ * Value of a #MEASUREMENTTEXT or #SPECIMENTEXT, from the fields after the id.
+ *
+ * The last field is a comment, and what comes before it is the value, which may
+ * hold commas: "Wilde,W.de, beschrijver lagen". The BRO fields that end in a
+ * number have no comment: "2021, 05, 03" and "Bronhouder, 52605825, 31".
+ */
+function joinTextValue(fields: Array<string>): string {
+  if (/^\d{4},\d{1,2},\d{1,2}$/.test(fields.join(","))) {
+    return fields.map((part) => part.padStart(2, "0")).join("-");
+  }
+  const hasComment = fields.length > 1 && !/^\d+$/.test(fields.at(-1) ?? "");
+  return (hasComment ? fields.slice(0, -1) : fields).join(", ");
+}
+
 const measurementTextSchema = z
   .array(z.string().trim())
   .min(1)
@@ -412,12 +427,14 @@ const measurementTextSchema = z
     id: z.coerce.number().int().parse(arr[0]),
     text: arr[1] ?? "",
     extra: arr.slice(2),
+    value: joinTextValue(arr.slice(1)),
   }))
   .pipe(
     z.object({
       id: z.number().int().min(1),
       text: z.string(),
       extra: z.array(z.string()),
+      value: z.string(),
     }),
   );
 
@@ -464,12 +481,14 @@ const specimenTextSchema = z
     id,
     text,
     extra,
+    value: joinTextValue([text, ...extra]),
   }))
   .pipe(
     z.object({
       id: z.number().int().min(1).max(1410),
       text: z.string(),
       extra: z.array(z.string()),
+      value: z.string(),
     }),
   );
 

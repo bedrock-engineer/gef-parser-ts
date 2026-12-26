@@ -930,3 +930,36 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
     assert.equal(layer.remark, undefined);
   });
 });
+
+describe('text values with commas', () => {
+  test('the last field is a comment, the rest is the value', async () => {
+    const content = readFileSync(join(__dirname, 'example_bore.gef'), 'utf-8').replace(
+      '#EOH',
+      [
+        '#MEASUREMENTTEXT= 23, Hoorn, W., naam boormeester',
+        '#SPECIMENTEXT= 1, nat, vies, opmerking',
+        '#EOH',
+      ].join('\n'),
+    );
+    const { texts, specimens } = (await parseGefFile(content, 'bore.gef')).processed;
+    assert.equal(texts.boormeester.value, 'Hoorn, W.');
+    assert.equal(texts.vastHorizontaalNiveau.value, 'maaiveld');
+    assert.deepEqual(specimens[0].remarks, ['nat, vies']);
+  });
+
+  test('BRO dates and organisations have no comment', async () => {
+    const content = readFileSync(join(__dirname, 'example_cpt.gef'), 'utf-8').replace(
+      '#EOH',
+      [
+        '#MEASUREMENTTEXT= 101, Bronhouder, 52605825, 31',
+        '#MEASUREMENTTEXT= 105, 2021, 5, 03',
+        '#MEASUREMENTTEXT= 114, 2021-05-03, datum onderzoek',
+        '#EOH',
+      ].join('\n'),
+    );
+    const { texts } = (await parseGefFile(content, 'cpt.gef')).processed;
+    assert.equal(texts.dataHolder.value, 'Bronhouder, 52605825, 31');
+    assert.equal(texts.locationDeterminationDate.value, '2021-05-03');
+    assert.equal(texts.investigationDate.value, '2021-05-03');
+  });
+});
