@@ -901,6 +901,17 @@ describe('structured layer decoding (decodeBoreLayer)', () => {
     assert.equal(decodeBoreCode('Zs1 BE'), 'Zand, zwak siltig, beton');
   });
 
+  test('sand median classes as DINO writes them', () => {
+    const layer = decodeBoreLayer(['Zg1', 'GR', 'ZMGO', 'GG2', 'M250-800']);
+    assert.equal(
+      layer.soilText,
+      'Zand, zwak grindig, grijs, matig grof (O), weinig zeer grof grind',
+    );
+    assert.equal(layer.details.other[0].kind, 'sandMedian');
+    assert.deepEqual(layer.details.unknown, []);
+    assert.equal(layer.remark, 'M250-800');
+  });
+
   test('only four codes mean something else in another table', () => {
     const texts = {};
     for (const table of Object.values(boreCodes)) {
