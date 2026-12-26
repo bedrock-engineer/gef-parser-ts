@@ -20,7 +20,7 @@ This parser handles the GEF format specification, coordinate transformations, an
 - Parse GEF-DISS (Dissipation Test) files
 - Parse GEF-BORE (Borehole) files with soil layers and specimens
 - Automatic GEF type detection
-- Support for [Dutch (BRO/VOTB)](https://publicwiki.deltares.nl/spaces/STREAM/pages/102204318/Dutch+National+GEF+Standards) and [Belgian (DOV) extensions](https://www.milieuinfo.be/confluence/x/5PQlC)
+- Support for Dutch (BRO/VOTB, GEF-CPT-Report 1.1.3) and [Belgian (DOV) extensions](https://www.milieuinfo.be/confluence/x/5PQlC)
 - Coordinate system conversion to WGS84
 - Depth correction for inclinometer data
 - TypeScript support with type definitions
