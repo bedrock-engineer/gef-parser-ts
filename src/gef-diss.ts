@@ -6,20 +6,15 @@ import {
   parseGefRecords,
   processCommonFields,
   type GEFHeadersMap,
-  type ProcessedMeasurement,
   type ProcessedDissMetadata,
 } from "./gef-common.js";
-import { getMeasurementVarKey } from "./gef-measurement-mappings.js";
 import {
   parseGefDissHeaders,
   type ColumnInfo,
   type GefDissHeaders,
 } from "./gef-schemas.js";
-import {
-  cptMeasurementVariables,
-  dissColumnQuantities,
-} from "./gef-cpt-spec.js";
-import { processCptTexts } from "./gef-cpt.js";
+import { dissColumnQuantities } from "./gef-cpt-spec.js";
+import { processCptMeasurements, processCptTexts } from "./gef-cpt.js";
 import type { GefWarning } from "./gef-warnings.js";
 
 export type DissRow = Record<string, number | string | null>;
@@ -74,44 +69,12 @@ export function processDissMetadata(
 ): ProcessedDissMetadata {
   const common = processCommonFields(filename, "DISS", headers);
 
-  const measurements: Record<string, ProcessedMeasurement> = {};
-  if (headers.MEASUREMENTVAR) {
-    for (const mv of headers.MEASUREMENTVAR) {
-      const varInfo =
-        cptMeasurementVariables[mv.id as keyof typeof cptMeasurementVariables];
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      if (!varInfo || mv.value === undefined) {
-        continue;
-      }
-      const key = getMeasurementVarKey(mv.id, cptMeasurementVariables);
-      if (key) {
-        measurements[key] = {
-          value: mv.value,
-          unit: mv.unit,
-          metadata: {
-            id: mv.id,
-            category: varInfo.category,
-            description: varInfo.description,
-            descriptionNl:
-              "descriptionNl" in varInfo
-                ? (varInfo as { descriptionNl?: string }).descriptionNl
-                : undefined,
-            required:
-              "required" in varInfo
-                ? (varInfo as { required?: boolean }).required
-                : undefined,
-          },
-        };
-      }
-    }
-  }
-
   return {
     ...common,
     fileType: "DISS",
     columns: buildColumnMap(columnInfo, dissColumnQuantities),
     parent: headers.PARENT,
-    measurements,
+    measurements: processCptMeasurements(headers.MEASUREMENTVAR),
     ...processCptTexts(headers.MEASUREMENTTEXT),
   };
 }

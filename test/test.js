@@ -60,8 +60,8 @@ describe('CPT (example_cpt.gef)', async () => {
     assert.equal(cpt.processed.company?.name, 'GeoDrillers');
   });
 
-  test('extension is bro', () => {
-    assert.equal(cpt.processed.extension, 'bro');
+  test('extension is dutch', () => {
+    assert.equal(cpt.processed.extension, 'dutch');
   });
 
   test('location: coordinate system 31000 with WGS84 conversion', () => {
@@ -820,7 +820,7 @@ describe('DISS against the GEF-DISS-Report 1.0.0 spec', async () => {
   });
 });
 
-describe('CPT extension detection (BRO or Belgian)', () => {
+describe('CPT extension detection (Dutch or Belgian)', () => {
   const parseCpt = (version, lines) =>
     parseGefFile(
       `#GEFID= 1,1,0\n#REPORTCODE= GEF-CPT-Report,${version}\n${lines.join('\n')}\n#EOH=\n`,
@@ -838,13 +838,34 @@ describe('CPT extension detection (BRO or Belgian)', () => {
   test('BRO fields are decoded whatever version the file declares', async () => {
     for (const version of ['1,1,0', '1,1,2', '1,1,3']) {
       const cpt = await parseCpt(version, [var130, '#MEASUREMENTTEXT= 101, x, y']);
-      assert.equal(cpt.processed.extension, 'bro');
+      assert.equal(cpt.processed.extension, 'dutch');
       assert.equal(cpt.processed.measurements.coneDiameterBeforeTest.value, 10);
     }
   });
 
   test('130 on its own is Belgian: a BRO file always has other BRO fields', async () => {
     assert.equal((await parseCpt('1,1,2', [var130])).processed.extension, 'belgian');
+  });
+
+  test('BRO, VOTB and klasse 1 fields are all read, also in one file', async () => {
+    const bro = '#MEASUREMENTTEXT= 101, Bronhouder, 52605825, 31';
+    const votb = ['#MEASUREMENTTEXT= 1101, ja, kleefbreker', '#MEASUREMENTVAR= 1103, 12.5, C, x'];
+    const klasse1 = ['#MEASUREMENTTEXT= 1002, Jan, sondeerbaas', '#MEASUREMENTVAR= 1000, 35.7, mm, x'];
+    for (const lines of [votb, klasse1, [bro, ...votb, ...klasse1]]) {
+      const { processed } = await parseCpt('1,1,2', lines);
+      assert.equal(processed.extension, 'dutch');
+      const items = [...Object.values(processed.texts), ...Object.values(processed.measurements)];
+      assert.equal(items.length, lines.length);
+      for (const { metadata } of items) {
+        assert.ok(metadata.description && metadata.descriptionNl && metadata.category);
+      }
+      assert.deepEqual(processed.userDefined, []);
+    }
+    const { texts, measurements } = (await parseCpt('1,1,2', [...votb, ...klasse1])).processed;
+    assert.equal(texts.useOfFrictionReducer.value, 'ja');
+    assert.equal(texts.equipmentOperator.value, 'Jan');
+    assert.equal(measurements.coneTemperatureBeforeTest.value, 12.5);
+    assert.equal(measurements.coneTipDiameterAfterTest.value, 35.7);
   });
 
   test('a file without extension fields is standard', async () => {

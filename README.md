@@ -20,7 +20,7 @@ This parser handles the GEF format specification, coordinate transformations, an
 - Parse GEF-DISS (Dissipation Test) files
 - Parse GEF-BORE (Borehole) files with soil layers and specimens
 - Automatic GEF type detection
-- Support for Dutch (BRO/VOTB, GEF-CPT-Report 1.1.3) and [Belgian (DOV) extensions](https://www.milieuinfo.be/confluence/x/5PQlC)
+- Support for Dutch (BRO and VOTB from GEF-CPT-Report 1.1.3, and klasse 1) and [Belgian (DOV) extensions](https://www.milieuinfo.be/confluence/x/5PQlC)
 - Coordinate system conversion to WGS84
 - Depth correction for inclinometer data
 - TypeScript support with type definitions
@@ -163,7 +163,7 @@ A void or unreadable value is `null`. A row without a length or depth has no `tr
 | `comments`                           | all       | `#COMMENT` lines                                                                                |
 | `columns`                            | CPT, DISS | The columns by quantity, each with its `columnName` in the rows and its `unit`                  |
 | `remarks`, `columnFormulas`          | CPT, DISS | Remarks, and how columns were calculated                                                        |
-| `extension`                          | CPT       | `"bro"` (Dutch), `"belgian"` or `"standard"`                                                    |
+| `extension`                          | CPT       | `"dutch"`, `"belgian"` or `"standard"`                                                          |
 | `preExcavationLayers`                | CPT       | Soil layers of the excavated part                                                               |
 | `specimens`                          | BORE      | Samples; a depth that the file doesn't give is `null`                                           |
 | `children`                           | CPT, BORE | Files of tests that belong to this one                                                          |

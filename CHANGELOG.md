@@ -18,6 +18,8 @@ The parser was checked against the GEF-CPT, GEF-DISS and GEF-BORE specs ([#4](ht
 | BORE: `texts.locaalReferentiesysteem` was text 9                | Text 9 is `texts.vastHorizontaalNiveau`; `locaalReferentiesysteem` is now text 8 |
 | `depthTop` and `depthBottom` of a specimen were 0 if missing    | They are `null`                                                                  |
 | CPT: `trueDepth` was 0 for a row without a length or depth      | The row has no `trueDepth` and `elevation`                                       |
+| CPT: `processed.extension` was `"bro"`                          | `"dutch"`: BRO, VOTB and klasse 1 together                                       |
+| CPT: `descriptionEn` in `klasse1MeasurementTextVariables`       | `description`, as in the other tables                                            |
 
 Also:
 
@@ -52,6 +54,7 @@ CPT and DISS:
 
 - After a row without a length, all later rows of a file with inclination were too deep.
 - Depth is also corrected when a file has only two inclination components.
+- VOTB and klasse 1 fields were left out of `processed`, and BRO measurements had no `category`.
 - Dutch or Belgian fields are recognised by the numbers in the file, not by its version.
 - Files that give their report type only in `#PROCEDURECODE` are recognised.
 - A `#CHILD` line that can't be read no longer rejects the file.

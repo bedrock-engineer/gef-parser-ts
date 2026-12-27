@@ -5,7 +5,7 @@
 | Files                       | Spec                                                                                                          |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | CPT                         | GEF-CPT-Report 1.0.0, 1.1.0 and 1.1.2                                                                         |
-| CPT with Dutch additions    | GEF-CPT-Report 1.1.3 (BRO and VOTB)                                                                           |
+| CPT with Dutch additions    | GEF-CPT-Report 1.1.3 (BRO and VOTB), klasse 1                                                                 |
 | CPT with Belgian additions  | [DOV](https://www.milieuinfo.be/confluence/x/5PQlC)                                                           |
 | Dissipation tests           | GEF-DISS-Report 1.0.0                                                                                         |
 | Boreholes                   | GEF-BORE-Report 1.0.0, with soil names from NEN 5104                                                          |
@@ -17,13 +17,11 @@ When a borehole code has several meanings, the one in GEF-BORE-Report is used. C
 
 The Dutch and Belgian additions use numbers that the spec leaves free. They never occur in the same file. The parser looks at which numbers a file uses, not at its version, as files with version 1.1.2 can have additions too:
 
-1. Any BRO number, or any number from 1100 (VOTB): Dutch, `extension` is `"bro"`.
+1. Any BRO (101-130), klasse 1 (1000-1020) or VOTB (1100-1110) number: `extension` is `"dutch"`. A file can have all three.
 2. Otherwise, any DOV number: `"belgian"`.
 3. Otherwise `"standard"`.
 
 `#MEASUREMENTVAR` 130 is both a BRO and a DOV number. It is only read as Dutch if the file has another Dutch number.
-
-Numbers from VOTB (from 1100) and NEN class 1 (1000-1020) are not in `processed` yet. They are in `headers`.
 
 ## Depth
 
