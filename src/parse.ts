@@ -1,11 +1,12 @@
 import { parseBore, type GefBore } from "./bore.js";
 import { getReport, type GefSource } from "./common.js";
 import { parseCpt, type GefCpt } from "./cpt.js";
+import { checkColumns, checkRequiredItems } from "./checks.js";
 import { orderColumns, readRecords } from "./data.js";
 import { parseDiss, type GefDiss } from "./diss.js";
 import { GefError } from "./errors.js";
 import { readHeader, type GefHeader } from "./header.js";
-import { checkColumns, checkRequiredItems, type GefType } from "./required.js";
+import type { GefType } from "./spec/types.js";
 import { decodeText, tokenize } from "./tokenize.js";
 import { toWarning, type WarningDetails } from "./warnings.js";
 

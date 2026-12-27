@@ -1,5 +1,6 @@
 import { toNumber, type GefHeader } from "./header.js";
-import type { GefType } from "./required.js";
+import { DEFAULT_SEPARATORS } from "./spec/separators.js";
+import type { GefType } from "./spec/types.js";
 import type { WarningDetails } from "./warnings.js";
 
 // Layer 2, the data block: columns and records, whatever the report type
@@ -64,22 +65,23 @@ function splitRecords(
   return records;
 }
 
-interface Separators {
-  columns: string | RegExp;
-  records: string | RegExp;
+/**
+ * More lenient than the spec's space and CR/LF: files line up their columns with
+ * several spaces, and often have only LF
+ */
+function toLenient(separator: string): string | RegExp {
+  switch (separator) {
+    case " ": {
+      return /\s+/;
+    }
+    case "\r\n": {
+      return /\r?\n/;
+    }
+    default: {
+      return separator;
+    }
+  }
 }
-
-// More lenient than the spec's space and CR/LF: files line up their columns
-// with several spaces, and often have only LF
-const WHITESPACE: Separators = { columns: /\s+/, records: /\r?\n/ };
-
-/** What the specs say to use when a file doesn't declare its separators */
-const DEFAULT_SEPARATORS: Record<GefType, Separators> = {
-  CPT: WHITESPACE,
-  DISS: WHITESPACE,
-  // Compulsory in GEF-BORE-Report, with these values
-  BORE: { columns: ";", records: "!" },
-};
 
 export function readRecords(
   type: GefType,
@@ -102,10 +104,10 @@ export function readRecords(
     }
   }
   const defaults = DEFAULT_SEPARATORS[type];
-  const columnSeparator = header.COLUMNSEPARATOR ?? defaults.columns;
+  const columnSeparator = header.COLUMNSEPARATOR ?? toLenient(defaults.columns);
   const records = splitRecords(
     data,
-    header.RECORDSEPARATOR ?? defaults.records,
+    header.RECORDSEPARATOR ?? toLenient(defaults.records),
     firstLine,
   );
 

@@ -192,6 +192,8 @@ CPT_MEASUREMENTS.find(({ key }) => key === "preExcavatedDepth");
 // { id: 13, key: "preExcavatedDepth", unit: "m", description: "Pre-excavated depth", dialect: "standard", … }
 ```
 
+`REQUIRED_ITEMS` and `REQUIRED_COLUMNS` have what is compulsory per report type, and `DEFAULT_SEPARATORS` the separators of files that don't declare them.
+
 It also has what you need to work with NEN 5104 soil codes, such as `parseSoilCode` and `decodeBoreCode`.
 
 ## More documentation

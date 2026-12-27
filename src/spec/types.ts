@@ -1,3 +1,6 @@
+/** The report types that the parser reads */
+export type GefType = "CPT" | "BORE" | "DISS";
+
 /** Where a number comes from; "bro", "votb" and "klasse1" can be in one file */
 export type ItemDialect = "standard" | "bro" | "votb" | "klasse1" | "dov";
 
