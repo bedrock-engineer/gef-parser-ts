@@ -95,7 +95,7 @@ export function parseGefFile(
   const isBinary = /^binary/i.test(header.DATAFORMAT ?? "");
   const records = isBinary
     ? []
-    : readRecords(data, dataLine, columns, header, warn);
+    : readRecords(type, data, dataLine, columns, header, warn);
   const raw = { lines, header, columns, records };
 
   if (isBinary) {

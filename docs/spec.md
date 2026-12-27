@@ -17,7 +17,7 @@ When a borehole code has several meanings, the one in GEF-BORE-Report is used. C
 
 The Dutch and Belgian additions use numbers that the spec leaves free. They never occur in the same file. The parser looks at which numbers a file uses, not at its version, as files with version 1.1.2 can have additions too:
 
-1. Any BRO (101-130), klasse 1 (1000-1020) or VOTB (1100-1110) number: `extension` is `"dutch"`. A file can have all three.
+1. Any BRO (101-130), klasse 1 (1000-1020) or VOTB (1100-1110) number: `dialect` is `"dutch"`. A file can have all three.
 2. Otherwise, any DOV number: `"belgian"`.
 3. Otherwise `"standard"`.
 
@@ -25,7 +25,7 @@ The Dutch and Belgian additions use numbers that the spec leaves free. They neve
 
 ## Depth
 
-`trueDepth` of a CPT row comes from the first of these that the file has:
+`depth` of a CPT row comes from the first of these that the file has:
 
 1. The corrected depth (quantity 11).
 2. The penetration length (quantity 1), corrected for inclination: the sum over the rows of the step in length × cos(inclination). The inclination is the resultant (8), or is calculated from the N-S and E-W (9, 10) or X and Y components (21, 22). A missing inclination counts as 0.
@@ -33,9 +33,22 @@ The Dutch and Belgian additions use numbers that the spec leaves free. They neve
 
 The first row starts at its own length, so inclination above it is not corrected for.
 
-`elevation` is the height in `#ZID` minus `trueDepth`. Lengths and depths that a file gives as negative numbers are made positive.
+`elevation` is the height in `#ZID` minus the depth. Lengths and depths that a file gives as negative numbers are made positive.
+
+## Separators
+
+The parser uses the separators in `#COLUMNSEPARATOR` and `#RECORDSEPARATOR`. It doesn't guess: if a file declares one that its data doesn't have, there is only a warning. Without these lines it uses those of the spec:
+
+| Files     | Columns                                                              | Records                 |
+| --------- | -------------------------------------------------------------------- | ----------------------- |
+| CPT, DISS | Space. Several in a row count as one, as files line up their columns | CR/LF, or only LF or CR |
+| BORE      | `;`                                                                  | `!`                     |
+
+In BORE files both lines are compulsory, with these values.
 
 ## Where the parser is more lenient
+
+- A header line that can't be read costs only that line.
 
 - Header names can be in any case.
 - `#COLUMNINFO` lines can be in any order, also with one missing. They are matched by column number.

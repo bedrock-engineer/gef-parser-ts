@@ -29,7 +29,7 @@ import type { CodeSpec } from "./spec/types.js";
 import type { SoilCode } from "./soil/codes.js";
 import { decodeBoreLayer, type BoreLayerDetails } from "./soil/decode.js";
 
-export type BoreColumnKey = (typeof BORE_COLUMNS)[number]["key"];
+type BoreColumnKey = (typeof BORE_COLUMNS)[number]["key"];
 export type BoreMeasurementKey = (typeof BORE_MEASUREMENTS)[number]["key"];
 export type BoreTextKey = (typeof BORE_TEXTS)[number]["key"];
 

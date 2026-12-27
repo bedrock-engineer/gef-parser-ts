@@ -1,60 +1,76 @@
 # Warnings
 
-The parser reads what it can, and lists what is wrong in `warnings`. Each warning has a `type` and details such as the line, the column or the value in the file.
+The parser reads what it can, and lists what is wrong in `warnings`. Each warning has a `type`, a `message` in English, and details such as the line, the column or the value in the file.
 
 ```typescript
-for (const warning of gefData.warnings) {
+for (const warning of gef.warnings) {
   if (warning.type === "invalidNumber") {
-    console.log(`Line ${warning.line}: "${warning.rawValue}" is not a number`);
+    console.log(`Line ${warning.line}: "${warning.value}" is not a number`);
   }
 }
 ```
 
-New versions can add types, so handle unknown ones too. `line` is the line of the file. `record` is the number of the record within the data block. Both start at 1.
+New versions can add types, so handle unknown ones too. `line` is the line of the file, `record` is the number of the record within the data block, and `column` is the number of the column. All start at 1.
+
+## Header lines that can't be read
+
+`invalidHeader` means that a line was left out, for example because it has no `#`, or a text where a number should be. The rest of the file is read as usual. The warning has the `header`, the `value` and the `reason`.
+
+What it means for the data depends on the line:
+
+- **`#COLUMNVOID`**: the most important one. Without it the parser doesn't know which value stands for "not measured", so values such as -999 **look like real measurements**.
+- **`#COLUMNINFO`**: the column is named after its number, and has no known quantity.
+- **`#ZID`** and **`#XYID`**: there is no `elevation` or `location`.
+- Other lines only cost their own value.
+
+To refuse such files, use `parseGefFile(file, { strict: true })`. It throws a `GefError` with the code `"invalidHeader"` instead.
 
 ## Values that are missing or left out
 
 Check these before you use the data.
 
-| Type                      | Files     | What is wrong                                                  | What the parser does                                                |
-| ------------------------- | --------- | -------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `binaryDataNotSupported`  | all       | The data block is binary                                       | Reads only the header; there are no rows or layers                  |
-| `invalidNumber`           | all       | A value in the data block is not a number                      | The value is `null`                                                 |
-| `missingColumns`          | CPT, DISS | A row has fewer values than there are columns                  | The missing values are `null`                                       |
-| `extraColumns`            | CPT, DISS | A row has more values than there are columns                   | The extra values are ignored; they are in the warning               |
-| `missingColumnTextHeader` | CPT, DISS | A row ends with a text, but `#COLUMNTEXT` doesn't announce one | The text is ignored; it is in the warning                           |
-| `missingColumnInfo`       | all       | A column has no `#COLUMNINFO` line                             | The column is named after its number: "column 3"                    |
-| `duplicateColumnName`     | all       | Several columns have the same name                             | The later ones get their number added: "qc (3)"                     |
-| `invalidDepth`            | BORE      | A layer has no readable top or bottom depth                    | The layer is left out                                               |
-| `invertedDepth`           | BORE      | The bottom of a layer is above its top                         | The layer is left out                                               |
-| `missingSpecimenDepth`    | BORE      | A sample has no top or bottom depth                            | The depth is `null`                                                 |
-| `zidWithoutHeight`        | all       | `#ZID` has no readable height                                  | `surfaceElevation` is `undefined`, and CPT rows have no `elevation` |
-| `unknownHeightSystem`     | all       | The height system in `#ZID` is not in the spec                 | `heightSystem` is `null`; the height is kept                        |
-| `unknownCoordinateSystem` | all       | The coordinate system in `#XYID` is not in the spec            | `coordinateSystem` is `null`; the coordinates are kept              |
-| `invalidChild`            | CPT, BORE | A `#CHILD` line can't be read                                  | The line is left out of `children`                                  |
+| Type                      | Files     | What is wrong                                                         | What the parser does                                           |
+| ------------------------- | --------- | --------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `missingEndOfHeader`      | all       | There is no `#EOH`; the file may be cut off                           | Reads only the header; there are no rows or layers             |
+| `binaryDataNotSupported`  | all       | The data block is binary                                              | Reads only the header; there are no rows or layers             |
+| `separatorNotFound`       | all       | The data block doesn't have the separator that the header declares    | Uses it anyway, so most of the data ends up in the wrong place |
+| `invalidNumber`           | all       | A value in the data block is not a number                             | The value is `null`                                            |
+| `missingValues`           | all       | A record has fewer values than there are columns                      | The missing values are `null`                                  |
+| `extraValues`             | CPT, DISS | A row has more values than columns, and `#COLUMNTEXT` announces none  | The extra values are ignored; they are in the warning          |
+| `missingColumnInfo`       | all       | A column has no `#COLUMNINFO` line                                    | The column is named after its number: `column3`                |
+| `invalidLayer`            | BORE      | A layer has no readable top or bottom, or its bottom is above its top | The layer is left out                                          |
+| `missingSpecimenDepth`    | BORE      | A sample has no top or bottom depth                                   | The depth is `undefined`                                       |
+| `zidWithoutHeight`        | all       | `#ZID` has no readable height                                         | `elevation.height` is `undefined`; that of CPT rows is `null`  |
+| `unknownHeightSystem`     | all       | The height system in `#ZID` is not in the spec                        | `elevation.system` is `undefined`; the height is kept          |
+| `unknownCoordinateSystem` | all       | The coordinate system in `#XYID` is not in the spec                   | `location.system` is `undefined`; the coordinates are kept     |
+| `unknownReportType`       | CPT       | The file has no report type, or one that is not known                 | Reads the file as a CPT                                        |
 
 ## Missing from the file
 
-| Type                        | Files     | What is wrong                                                                                                              |
-| --------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `missingHeader`             | all       | There is no `#ZID`, or no `#XYID` with coordinates                                                                         |
-| `missingRequiredItem`       | all       | A header line that the spec makes compulsory is missing. For `#MEASUREMENTTEXT` and `#MEASUREMENTVAR`, `id` says which one |
-| `missingRequiredColumn`     | CPT, DISS | A column that the spec makes compulsory is missing, such as cone resistance                                                |
-| `missingColumnInfoQuantity` | all       | `#COLUMNINFO` lines have no quantity number, so the parser can't tell what is in the column                                |
+| Type                    | Files     | What is wrong                                                                                                              |
+| ----------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `missingRequiredItem`   | all       | A header line that the spec makes compulsory is missing. For `#MEASUREMENTTEXT` and `#MEASUREMENTVAR`, `id` says which one |
+| `missingRequiredColumn` | CPT, DISS | A column that the spec makes compulsory is missing, such as cone resistance                                                |
+| `missingQuantity`       | CPT, DISS | A `#COLUMNINFO` line has no quantity number, so the parser can't tell what is in the column                                |
 
 ## Contradictions
 
 The data is not changed.
 
-| Type                   | Files     | What is wrong                                                                           |
-| ---------------------- | --------- | --------------------------------------------------------------------------------------- |
-| `scanCountMismatch`    | all       | `#LASTSCAN` is not the number of rows in the data block; the file may be incomplete     |
-| `columnMinMaxExceeded` | CPT, DISS | Values are outside the range in `#COLUMNMINMAX`                                         |
-| `duplicateQuantity`    | CPT, DISS | Several columns have the same quantity number. `trueDepth` is calculated from the first |
+| Type                   | Files     | What is wrong                                                                                              |
+| ---------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| `scanCountMismatch`    | all       | `#LASTSCAN` is not the number of records in the data block; the file may be incomplete                     |
+| `columnMinMaxExceeded` | CPT, DISS | Values are outside the range in `#COLUMNMINMAX`                                                            |
+| `duplicateQuantity`    | CPT, DISS | Several columns have the same quantity number. The first one gets its name, the others are named `column7` |
 
 ## Errors
 
-Some files are rejected instead of loaded with a warning:
+Some files can't be loaded. `parseGefFile` then throws a `GefError`, with one of these codes:
 
-- Report types that are not supported, such as GEF-SIEVE, `GEF-BORE-CHILD` and `GEF-BOREHOLE-Report`.
-- A header line that can't be read, such as a `#FILEDATE` with only a year. The reason is not always an `Error` object, so don't rely on its `message`.
+| `code`                       | What is wrong                                                          |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| `notGef`                     | The text has no GEF header lines                                       |
+| `sieveNotSupported`          | GEF-SIEVE files are not supported                                      |
+| `boreChildNotSupported`      | Neither are GEF-BORE-CHILD files, with lab results                     |
+| `boreholeReportNotSupported` | Nor GEF-BOREHOLE-Report files, with standpipes                         |
+| `invalidHeader`              | Only with `strict`: a header line can't be read. `line` says which one |

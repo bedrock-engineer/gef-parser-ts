@@ -50,7 +50,7 @@ export type WarningDetails =
   // -- Data block --
   /** The data block is binary: only the header is read */
   | { type: "binaryDataNotSupported" }
-  /** The declared separator is not in the data block; the usual one is used */
+  /** The declared separator is not in the data block, so it can't be split */
   | {
       type: "separatorNotFound";
       header: "COLUMNSEPARATOR" | "RECORDSEPARATOR";

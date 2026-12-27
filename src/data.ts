@@ -1,4 +1,5 @@
 import { toNumber, type ColumnInfo, type GefHeader } from "./header.js";
+import type { GefType } from "./required.js";
 import type { WarningDetails } from "./warnings.js";
 
 // Layer 2, the data block: columns and records, whatever the report type
@@ -69,11 +70,25 @@ function splitRecords(
   return records;
 }
 
-/**
- * Read the data block. Some files declare a separator but don't use it, and
- * others use one without declaring it, so this looks at the data as well.
- */
+interface Separators {
+  columns: string | RegExp;
+  records: string | RegExp;
+}
+
+// More lenient than the spec's space and CR/LF: files line up their columns
+// with several spaces, and often have only LF
+const WHITESPACE: Separators = { columns: /\s+/, records: /\r?\n/ };
+
+/** What the specs say to use when a file doesn't declare its separators */
+const DEFAULT_SEPARATORS: Record<GefType, Separators> = {
+  CPT: WHITESPACE,
+  DISS: WHITESPACE,
+  // Compulsory in GEF-BORE-Report, with these values
+  BORE: { columns: ";", records: "!" },
+};
+
 export function readRecords(
+  type: GefType,
   data: string,
   firstLine: number,
   columns: Array<GefColumn>,
@@ -83,29 +98,22 @@ export function readRecords(
   if (data.trim() === "") {
     return [];
   }
-  const usedSeparator = (
-    name: "COLUMNSEPARATOR" | "RECORDSEPARATOR",
-  ): string | undefined => {
+  const names = ["RECORDSEPARATOR", "COLUMNSEPARATOR"] as const;
+  for (const name of names) {
     const separator = header[name];
-    if (separator === undefined || data.includes(separator)) {
-      return separator;
+    // A single column has nothing to separate
+    const isNeeded = name === "RECORDSEPARATOR" || columns.length > 1;
+    if (separator !== undefined && isNeeded && !data.includes(separator)) {
+      warn({ type: "separatorNotFound", header: name, separator });
     }
-    warn({ type: "separatorNotFound", header: name, separator });
-    return undefined;
-  };
-
-  // The spec's default is CR/LF, but files with only LF are common
-  const recordSeparator = usedSeparator("RECORDSEPARATOR") ?? /\r?\n/;
-  const records = splitRecords(data, recordSeparator, firstLine);
-
-  // By most of the records, as any one of them can be damaged
-  const withSemicolon = records.filter(({ text }) => text.includes(";"));
-  const usualSeparator =
-    withSemicolon.length > records.length / 2 ? ";" : /\s+/;
-  const columnSeparator =
-    (columns.length > 1
-      ? usedSeparator("COLUMNSEPARATOR")
-      : header.COLUMNSEPARATOR) ?? usualSeparator;
+  }
+  const defaults = DEFAULT_SEPARATORS[type];
+  const columnSeparator = header.COLUMNSEPARATOR ?? defaults.columns;
+  const records = splitRecords(
+    data,
+    header.RECORDSEPARATOR ?? defaults.records,
+    firstLine,
+  );
 
   const voidValues = new Map(
     header.COLUMNVOID.map(({ number, value }) => [number, value]),

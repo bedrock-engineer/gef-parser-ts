@@ -38,5 +38,5 @@ export type { Column, OtherColumnKey } from "./columns.js";
 export type { Coded, CommentedText, Measurement, TextItem } from "./items.js";
 export type { CoordinateSystem, HeightSystem } from "./spec/systems.js";
 export type { GefColumn, GefRecord } from "./data.js";
-export type { Company, FileReference, GefHeader } from "./header.js";
+export type { Company, FileReference, GefHeader, Version } from "./header.js";
 export type { HeaderLine } from "./tokenize.js";

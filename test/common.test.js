@@ -513,36 +513,33 @@ describe("data block", () => {
         [null, 3],
       );
     }
-    // Not declared
-    assert.equal(parseCpt([LENGTH, CONE], ["1; 2"]).rows[0].coneResistance, 2);
   });
 
-  test("a declared separator that the data does not have", () => {
-    const file = parseCpt(
-      [
-        LENGTH,
-        CONE,
-        "#RECORDSEPARATOR= !",
-        "#COLUMNSEPARATOR= ;",
-        "#COLUMNVOID= 2, -999",
-      ],
-      ["1 -999", "2 4"],
+  test("separators that are not declared are those of the spec", () => {
+    const cpt = parseCpt([LENGTH, CONE], ["  1    2", "3 4"]);
+    assert.deepEqual(
+      cpt.rows.map((row) => row.coneResistance),
+      [2, 4],
+    );
+    const { layers } = parseBore(
+      ["#COLUMNINFO= 1, m, top, 1", "#COLUMNINFO= 2, m, bottom, 2"],
+      ["0;1;'Zs1';! 1;2;'Ks1';!"],
     );
     assert.deepEqual(
-      file.rows.map((row) => row.coneResistance),
-      [null, 4],
+      layers.map((layer) => layer.soilCode),
+      ["Zs1", "Ks1"],
     );
+  });
+
+  test("a declared separator that is not in the data gives a warning", () => {
+    const file = parseCpt(
+      [LENGTH, CONE, "#RECORDSEPARATOR= !"],
+      ["1 2", "3 4"],
+    );
+    assert.equal(file.rows.length, 1);
     assert.deepEqual(
       ofType(file, "separatorNotFound").map((w) => w.header),
-      ["RECORDSEPARATOR", "COLUMNSEPARATOR"],
-    );
-  });
-
-  test("one damaged record does not decide the separator of the others", () => {
-    const { rows } = parseCpt([LENGTH, CONE], ["x", "1;2", "3;4"]);
-    assert.deepEqual(
-      rows.map((row) => row.coneResistance),
-      [null, 2, 4],
+      ["RECORDSEPARATOR"],
     );
   });
 

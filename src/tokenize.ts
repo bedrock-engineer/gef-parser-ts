@@ -12,7 +12,7 @@ export interface HeaderLine {
   line: number;
 }
 
-export interface GefTokens {
+interface GefTokens {
   lines: Array<HeaderLine>;
   /** The data block, as it is in the file; empty without #EOH */
   data: string;
