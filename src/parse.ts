@@ -1,11 +1,11 @@
 import { parseBore, type GefBore } from "./bore.js";
-import type { GefSource } from "./common.js";
+import { getReport, type GefSource } from "./common.js";
 import { parseCpt, type GefCpt } from "./cpt.js";
 import { orderColumns, readRecords } from "./data.js";
 import { parseDiss, type GefDiss } from "./diss.js";
 import { GefError } from "./errors.js";
 import { readHeader, type GefHeader } from "./header.js";
-import { checkRequiredItems, type GefType } from "./required.js";
+import { checkColumns, checkRequiredItems, type GefType } from "./required.js";
 import { decodeText, tokenize } from "./tokenize.js";
 import { toWarning, type GefWarning, type WarningDetails } from "./warnings.js";
 
@@ -19,50 +19,35 @@ export interface ParseOptions {
   strict?: boolean;
 }
 
-/** The type that a report code names, or undefined when it names none we know */
-function parseReportType(reportCode: string): GefType | undefined {
-  const code = reportCode.toLowerCase();
-  if (code.includes("siev")) {
-    throw new GefError("sieveNotSupported", "GEF-SIEVE is not supported");
-  }
+/** What a report code has in it, most specific first */
+const REPORT_TYPES: ReadonlyArray<[part: string, type: GefType | undefined]> = [
+  ["siev", undefined],
   // Companions of a GEF-BORE-Report (lab parameters, standpipes). Their columns
   // and variables have other meanings than those of a borehole.
-  if (code === "gef-bore-child") {
-    throw new GefError(
-      "boreChildNotSupported",
-      "GEF-BORE-CHILD is not supported",
-    );
-  }
-  if (code === "gef-borehole-report") {
-    throw new GefError(
-      "boreholeReportNotSupported",
-      "GEF-BOREHOLE-Report is not supported",
-    );
-  }
-  if (code.includes("diss")) {
-    return "DISS";
-  }
-  if (code.includes("bore")) {
-    return "BORE";
-  }
-  return code.includes("cpt") ? "CPT" : undefined;
-}
+  ["bore-child", undefined],
+  ["borehole", undefined],
+  ["bore", "BORE"],
+  ["diss", "DISS"],
+  ["cpt", "CPT"],
+];
 
-/**
- * #REPORTCODE wins over #PROCEDURECODE, which GEF-CPT-Report 1.0.0 used for the
- * same purpose. Files that name no known report type are read as CPT.
- */
-function detectType(
-  { REPORTCODE, PROCEDURECODE }: GefHeader,
-  warn: GefSource["warn"],
-): GefType {
-  const type =
-    parseReportType(REPORTCODE?.code ?? "") ??
-    parseReportType(PROCEDURECODE?.code ?? "");
-  if (!type) {
-    warn({ type: "unknownReportType", value: REPORTCODE?.code });
+function detectType(header: GefHeader, warn: GefSource["warn"]): GefType {
+  const code = getReport(header)?.code;
+  const found = REPORT_TYPES.find(([part]) =>
+    code?.toLowerCase().includes(part),
+  );
+  if (!found) {
+    warn({ type: "unknownReportType", value: code });
+    return "CPT";
   }
-  return type ?? "CPT";
+  const [, type] = found;
+  if (!type) {
+    throw new GefError(
+      "unsupportedReportType",
+      `${code ?? ""} files are not supported`,
+    );
+  }
+  return type;
 }
 
 const PARSERS = { CPT: parseCpt, BORE: parseBore, DISS: parseDiss };
@@ -113,5 +98,6 @@ export function parseGefFile(
 
   const source = { raw, warn };
   checkRequiredItems(type, source);
+  checkColumns(type, source);
   return { ...PARSERS[type](source), warnings, raw };
 }

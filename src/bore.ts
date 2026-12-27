@@ -1,6 +1,5 @@
 import { nameColumns, toValues, type Values } from "./columns.js";
 import { readBase, type GefBase, type GefSource } from "./common.js";
-import type { GefColumn } from "./data.js";
 import type { FileReference, GefHeader } from "./header.js";
 import {
   nameMeasurements,
@@ -107,30 +106,8 @@ export interface GefBore extends GefBase {
   children: Array<FileReference>;
 }
 
-/** Files that don't number their columns have the depths first, or name them */
-function findDepthColumns(columns: Array<GefColumn>): Array<GefColumn> {
-  const has = (quantity: number) =>
-    columns.some((column) => column.quantity === quantity);
-  const guess = (quantity: number, name: string, position: number) =>
-    has(quantity)
-      ? undefined
-      : (columns.find((column) => column.name.toLowerCase().includes(name)) ??
-        columns.find(
-          (column) => column.number === position && !column.quantity,
-        ));
-
-  const top = guess(1, "bovenkant", 1);
-  const bottom = guess(2, "onderkant", 2);
-  return columns.map((column) => {
-    if (column === top) {
-      return { ...column, quantity: 1 };
-    }
-    return column === bottom ? { ...column, quantity: 2 } : column;
-  });
-}
-
 function readLayers({ raw, warn }: GefSource): Array<BoreLayer> {
-  const columns = nameColumns(findDepthColumns(raw.columns), BORE_COLUMNS);
+  const columns = nameColumns(raw.columns, BORE_COLUMNS);
   const isDefined = ({ description }: { description: string | undefined }) =>
     description !== undefined;
 

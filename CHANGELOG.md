@@ -54,6 +54,7 @@ BORE:
 | Dutch names: `texts.boorfirma`, `measurements.einddiepte`            | English ones: `texts.drillingCompany`, `measurements.finalDepth` |
 | `texts.boormethodeBoortraject1`, `measurements.boorbuisdiameter…`, … | `drilling`, a list of `{ depthBottom, diameter, method }`        |
 | `layer.description`                                                  | `layer.remark`                                                   |
+| `getSoilCodeFromDescription(text)`                                   | `parseSoilDescription(text).lithology`                           |
 | `layer.additionalCodes`                                              | `layer.details`                                                  |
 | `specimenNumber`, `monstercode`, `geroerdOngeroerd`, …               | `number`, `code`, `disturbance`, …                               |
 | Depths of a specimen were 0 if missing                               | They are `undefined`                                             |

@@ -1,9 +1,8 @@
 export type GefErrorCode =
   /** No GEF header lines in the text */
   | "notGef"
-  | "sieveNotSupported"
-  | "boreChildNotSupported"
-  | "boreholeReportNotSupported"
+  /** Such as GEF-SIEVE; the message names it */
+  | "unsupportedReportType"
   /** Only with the `strict` option */
   | "invalidHeader";
 

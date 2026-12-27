@@ -19,7 +19,7 @@ New versions can add types, so handle unknown ones too. `line` is the line of th
 What it means for the data depends on the line:
 
 - **`#COLUMNVOID`**: the most important one. Without it the parser doesn't know which value stands for "not measured", so values such as -999 **look like real measurements**.
-- **`#COLUMNINFO`**: the column is named after its number, and has no known quantity.
+- **`#COLUMNINFO`**: the column is named after its number, and has no known quantity. A line with the number of an earlier one is left out too.
 - **`#ZID`** and **`#XYID`**: there is no `elevation` or `location`.
 - Other lines only cost their own value.
 
@@ -47,30 +47,28 @@ Check these before you use the data.
 
 ## Missing from the file
 
-| Type                    | Files     | What is wrong                                                                                                              |
-| ----------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `missingRequiredItem`   | all       | A header line that the spec makes compulsory is missing. For `#MEASUREMENTTEXT` and `#MEASUREMENTVAR`, `id` says which one |
-| `missingRequiredColumn` | CPT, DISS | A column that the spec makes compulsory is missing, such as cone resistance                                                |
-| `missingQuantity`       | CPT, DISS | A `#COLUMNINFO` line has no quantity number, so the parser can't tell what is in the column                                |
+| Type                    | Files | What is wrong                                                                                                                              |
+| ----------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `missingRequiredItem`   | all   | A header line that the spec makes compulsory is missing. For `#MEASUREMENTTEXT` and `#MEASUREMENTVAR`, `id` says which one                 |
+| `missingRequiredColumn` | all   | A column that the spec makes compulsory is missing, such as cone resistance. Without the depths of a BORE file all its layers are left out |
+| `missingQuantity`       | all   | A `#COLUMNINFO` line has no quantity number, so the parser can't tell what is in the column                                                |
 
 ## Contradictions
 
 The data is not changed.
 
-| Type                   | Files     | What is wrong                                                                                              |
-| ---------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
-| `scanCountMismatch`    | all       | `#LASTSCAN` is not the number of records in the data block; the file may be incomplete                     |
-| `columnMinMaxExceeded` | CPT, DISS | Values are outside the range in `#COLUMNMINMAX`                                                            |
-| `duplicateQuantity`    | CPT, DISS | Several columns have the same quantity number. The first one gets its name, the others are named `column7` |
+| Type                   | Files | What is wrong                                                                                              |
+| ---------------------- | ----- | ---------------------------------------------------------------------------------------------------------- |
+| `scanCountMismatch`    | all   | `#LASTSCAN` is not the number of records in the data block; the file may be incomplete                     |
+| `columnMinMaxExceeded` | all   | Values are outside the range in `#COLUMNMINMAX`                                                            |
+| `duplicateQuantity`    | all   | Several columns have the same quantity number. The first one gets its name, the others are named `column7` |
 
 ## Errors
 
 Some files can't be loaded. `parseGefFile` then throws a `GefError`, with one of these codes:
 
-| `code`                       | What is wrong                                                          |
-| ---------------------------- | ---------------------------------------------------------------------- |
-| `notGef`                     | The text has no GEF header lines                                       |
-| `sieveNotSupported`          | GEF-SIEVE files are not supported                                      |
-| `boreChildNotSupported`      | Neither are GEF-BORE-CHILD files, with lab results                     |
-| `boreholeReportNotSupported` | Nor GEF-BOREHOLE-Report files, with standpipes                         |
-| `invalidHeader`              | Only with `strict`: a header line can't be read. `line` says which one |
+| `code`                  | What is wrong                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `notGef`                | The text has no GEF header lines                                                                       |
+| `unsupportedReportType` | GEF-SIEVE, GEF-BORE-CHILD (lab results) and GEF-BOREHOLE-Report (standpipes). The `message` says which |
+| `invalidHeader`         | Only with `strict`: a header line can't be read. `line` says which one                                 |

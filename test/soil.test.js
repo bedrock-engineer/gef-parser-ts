@@ -10,7 +10,6 @@ const {
   parseSoilDescription,
   decodeBoreCode,
   describeSoilCode,
-  getSoilCodeFromDescription,
   NEN5104_SOIL_CODES,
 } = spec;
 
@@ -32,53 +31,53 @@ describe("soil description parsing (parseSoilDescription)", () => {
   });
 });
 
-describe("soil code from description (getSoilCodeFromDescription)", () => {
+describe("soil code from description (parseSoilDescription)", () => {
   test("main soil with graded admixture", () => {
-    assert.equal(getSoilCodeFromDescription("klei sterk humeus"), "Kh3");
-    assert.equal(getSoilCodeFromDescription("leem zwak zandig"), "Lz1");
+    assert.equal(parseSoilDescription("klei sterk humeus").lithology, "Kh3");
+    assert.equal(parseSoilDescription("leem zwak zandig").lithology, "Lz1");
   });
 
   test("adjectives do not hijack the main soil", () => {
     // "kleiig" must not match as main soil "klei"
-    assert.equal(getSoilCodeFromDescription("Zand, zwak kleiig"), "Zk1");
-    assert.equal(getSoilCodeFromDescription("veen zwak zandig"), "Vz1");
+    assert.equal(parseSoilDescription("Zand, zwak kleiig").lithology, "Zk1");
+    assert.equal(parseSoilDescription("veen zwak zandig").lithology, "Vz1");
   });
 
   test("multiple admixtures accumulate in source order", () => {
     assert.equal(
-      getSoilCodeFromDescription("zand, uiterst grindig, zwak humeus"),
+      parseSoilDescription("zand, uiterst grindig, zwak humeus").lithology,
       "Zg4h1",
     );
   });
 
   test("ungraded adjective becomes an ungraded letter", () => {
-    assert.equal(getSoilCodeFromDescription("klei zandig"), "Kz");
-    assert.equal(getSoilCodeFromDescription("veen mineraalarm"), "Vm");
+    assert.equal(parseSoilDescription("klei zandig").lithology, "Kz");
+    assert.equal(parseSoilDescription("veen mineraalarm").lithology, "Vm");
   });
 
   test("non-standard synonyms map to standard letters", () => {
-    assert.equal(getSoilCodeFromDescription("zand zwak lemig"), "Zs1");
-    assert.equal(getSoilCodeFromDescription("klei matig venig"), "Kh2");
+    assert.equal(parseSoilDescription("zand zwak lemig").lithology, "Zs1");
+    assert.equal(parseSoilDescription("klei matig venig").lithology, "Kh2");
   });
 
   test("inflected adjective-first phrasing is recognised", () => {
-    assert.equal(getSoilCodeFromDescription("sterk zandige klei"), "Kz3");
-    assert.equal(getSoilCodeFromDescription("humeuze klei"), "Kh");
-    assert.equal(getSoilCodeFromDescription("zwak siltige leem"), "L");
+    assert.equal(parseSoilDescription("sterk zandige klei").lithology, "Kz3");
+    assert.equal(parseSoilDescription("humeuze klei").lithology, "Kh");
+    assert.equal(parseSoilDescription("zwak siltige leem").lithology, "L");
   });
 
   test("adjectives restating the main soil are skipped", () => {
-    assert.equal(getSoilCodeFromDescription("leem zwak lemig"), "L");
-    assert.equal(getSoilCodeFromDescription("veen sterk humeus"), "V");
+    assert.equal(parseSoilDescription("leem zwak lemig").lithology, "L");
+    assert.equal(parseSoilDescription("veen sterk humeus").lithology, "V");
   });
 
   test("a description that already is a code passes through", () => {
-    assert.equal(getSoilCodeFromDescription("Kz2"), "Kz2");
-    assert.equal(getSoilCodeFromDescription("NBE"), "NBE");
+    assert.equal(parseSoilDescription("Kz2").lithology, "Kz2");
+    assert.equal(parseSoilDescription("NBE").lithology, "NBE");
   });
 
   test("unrecognised text falls back to NBE", () => {
-    assert.equal(getSoilCodeFromDescription("puin"), "NBE");
+    assert.equal(parseSoilDescription("puin").lithology, "NBE");
   });
 });
 

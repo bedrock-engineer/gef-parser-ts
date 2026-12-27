@@ -49,11 +49,6 @@ const COMMON: ReadonlyArray<RequiredItem> = [
   { header: "TESTID" },
   { header: "XYID" },
   { header: "ZID" },
-  {
-    header: "REPORTCODE",
-    // GEF-CPT-Report 1.0.0 used #PROCEDURECODE for this
-    when: (header) => !getReport(header),
-  },
   // The report types share the numbers of these texts
   text(7, "Own coordinate system", ({ XYID }) => XYID?.code === "00000"),
   text(8, "Own reference level", ({ ZID }) => ZID?.code === "00000"),
@@ -109,18 +104,96 @@ export function checkRequiredItems(
   type: GefType,
   { raw, warn }: GefSource,
 ): void {
-  const present = new Set<string>();
-  for (const line of raw.lines) {
-    const isSeparator = line.name.endsWith("SEPARATOR");
-    if (isFilledIn(line) || (isSeparator && line.fields.length > 1)) {
-      present.add(line.name);
-      present.add(`${line.name} ${toNumber(line.fields[0]) ?? ""}`);
-    }
-  }
+  const present = new Set(
+    raw.lines
+      .filter(isFilledIn)
+      .flatMap(({ name, fields }) => [
+        name,
+        `${name} ${toNumber(fields[0]) ?? ""}`,
+      ]),
+  );
   for (const { header, id, description, when } of REQUIRED[type]) {
     const name = id === undefined ? header : `${header} ${id}`;
     if (!present.has(name) && (when?.(raw.header) ?? true)) {
       warn({ type: "missingRequiredItem", header, id, description });
+    }
+  }
+}
+
+interface RequiredColumn {
+  quantity: number;
+  /** Quantities that will do as well */
+  alternatives?: ReadonlyArray<number>;
+  description: string;
+}
+
+const REQUIRED_COLUMNS: Record<GefType, ReadonlyArray<RequiredColumn>> = {
+  CPT: [
+    { quantity: 1, description: "Penetration length" },
+    { quantity: 2, description: "Cone resistance" },
+  ],
+  DISS: [
+    {
+      quantity: 21,
+      // In files from the BRO
+      alternatives: [12],
+      description: "Time since start of dissipation test",
+    },
+    { quantity: 2, description: "Cone resistance" },
+    {
+      quantity: 6,
+      alternatives: [5, 7],
+      description: "Pore pressure (u1, u2 or u3)",
+    },
+  ],
+  BORE: [
+    { quantity: 1, description: "Depth of the top of the layer" },
+    { quantity: 2, description: "Depth of the bottom of the layer" },
+  ],
+};
+
+export function checkColumns(type: GefType, { raw, warn }: GefSource): void {
+  const { columns, records, header } = raw;
+
+  const quantities = new Map<number, Array<number>>();
+  for (const { number, quantity } of columns) {
+    if (quantity === undefined) {
+      warn({ type: "missingQuantity", column: number });
+    } else if (quantity > 0) {
+      quantities.set(quantity, [...(quantities.get(quantity) ?? []), number]);
+    }
+  }
+  for (const [quantity, numbers] of quantities) {
+    if (numbers.length > 1) {
+      warn({ type: "duplicateQuantity", quantity, columns: numbers });
+    }
+  }
+
+  for (const { quantity, alternatives, description } of REQUIRED_COLUMNS[
+    type
+  ]) {
+    const isPresent = [quantity, ...(alternatives ?? [])].some((option) =>
+      quantities.has(option),
+    );
+    if (!isPresent) {
+      warn({ type: "missingRequiredColumn", quantity, description });
+    }
+  }
+
+  for (const { number, min, max } of header.COLUMNMINMAX) {
+    // Void values are null and don't count
+    const values = records
+      .map((record) => record.values[number - 1])
+      .filter((value) => typeof value === "number");
+    const actualMin = values.reduce((a, b) => Math.min(a, b), Infinity);
+    const actualMax = values.reduce((a, b) => Math.max(a, b), -Infinity);
+    if (actualMin < min || actualMax > max) {
+      warn({
+        type: "columnMinMaxExceeded",
+        column: number,
+        actual: [actualMin, actualMax],
+        declared: [min, max],
+      });
     }
   }
 }

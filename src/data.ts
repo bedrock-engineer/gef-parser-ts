@@ -21,13 +21,10 @@ export interface GefRecord {
   texts: Array<string>;
 }
 
-// The most columns that GEF allows
-const MAX_COLUMNS = 250;
-
 /**
  * Put the columns in the order of the data block. Their lines may be in any
  * order, and a column without a line gets a nameless one, so that the others
- * keep their own values. Without usable numbers the order of the lines is kept.
+ * keep their own values.
  */
 export function orderColumns(
   columns: Array<ColumnInfo>,
@@ -35,9 +32,6 @@ export function orderColumns(
 ): Array<GefColumn> {
   const byNumber = new Map(columns.map((column) => [column.number, column]));
   const count = Math.max(0, ...byNumber.keys());
-  if (byNumber.size < columns.length || count > MAX_COLUMNS) {
-    return columns.map((column, index) => ({ ...column, number: index + 1 }));
-  }
   return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
     const column = byNumber.get(number);

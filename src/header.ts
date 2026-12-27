@@ -158,17 +158,24 @@ export interface ColumnInfo {
   quantity: number | undefined;
 }
 
-const readColumnInfo = ([
-  number,
-  unit = "",
-  name = "",
-  quantity,
-]: Array<string>): ColumnInfo => ({
-  number: requireInteger(number, "The column number", 1, Infinity),
-  unit,
-  name,
-  quantity: toInteger(quantity),
-});
+// The maximum in the GEF standard
+const MAX_COLUMNS = 250;
+
+function readColumnInfo(
+  [number, unit = "", name = "", quantity]: Array<string>,
+  earlier: Array<ColumnInfo>,
+): ColumnInfo {
+  const column = {
+    number: requireInteger(number, "The column number", 1, MAX_COLUMNS),
+    unit,
+    name,
+    quantity: toInteger(quantity),
+  };
+  if (earlier.some((other) => other.number === column.number)) {
+    throw new InvalidLine(`Column ${column.number} already has a line`);
+  }
+  return column;
+}
 
 export interface MeasurementVar {
   id: number;
@@ -352,10 +359,11 @@ export type GefHeader = {
 };
 
 /** Whether the file fills in a line at all: "#STARTTIME= -, -, -" does not */
-export const isFilledIn = ({ fields }: HeaderLine) =>
-  fields.some((field) => !isBlank(field));
-
-const SEPARATORS = new Set(["COLUMNSEPARATOR", "RECORDSEPARATOR"]);
+export const isFilledIn = ({ name, fields }: HeaderLine) =>
+  // A separator can be "-" or, split at itself, only commas
+  name.endsWith("SEPARATOR")
+    ? readSeparator(fields) !== ""
+    : fields.some((field) => !isBlank(field));
 
 /**
  * Read each header line on its own, so that one that can't be read only costs
@@ -376,18 +384,16 @@ export function readHeader(
     if (!isSingle && !Object.hasOwn(REPEATED, name)) {
       continue;
     }
-    // A separator can be "-" or, split at itself, only commas
-    if (
-      !isFilledIn(headerLine) &&
-      !(SEPARATORS.has(name) && readSeparator(fields) !== "")
-    ) {
+    if (!isFilledIn(headerLine)) {
       continue;
     }
     try {
       if (isSingle) {
         single[name] ??= SINGLE[name as keyof Single](fields);
       } else {
-        repeated[name]?.push(REPEATED[name as keyof Repeated](fields));
+        const earlier = (repeated[name] ??= []);
+        const read = REPEATED[name as keyof Repeated];
+        earlier.push(read(fields, earlier as Array<ColumnInfo>));
       }
     } catch (error) {
       if (!(error instanceof InvalidLine)) {

@@ -175,21 +175,16 @@ describe("layers", () => {
     assert.equal(bore.layers[0].soilCode, "Ks2");
   });
 
-  test("depth columns without a quantity are found by name, then by place", () => {
-    for (const [a, b, data] of [
-      ["Diepte onderkant laag", "Diepte bovenkant laag", "2;1;Zs1"],
-      ["van", "tot", "1;2;Zs1"],
-    ]) {
-      const { layers } = parseBore(
-        [
-          `#COLUMNINFO= 1, m, ${a}`,
-          `#COLUMNINFO= 2, m, ${b}`,
-          "#COLUMNSEPARATOR= ;",
-        ],
-        [data],
-      );
-      assert.deepEqual([layers[0].depthTop, layers[0].depthBottom], [1, 2]);
-    }
+  test("without the quantities of the depths there are no layers", () => {
+    const bore = parseBore(
+      ["#COLUMNINFO= 1, m, bovenkant", "#COLUMNINFO= 2, m, onderkant"],
+      ["1;2;'Zs1';!"],
+    );
+    assert.deepEqual(bore.layers, []);
+    assert.deepEqual(
+      ofType(bore, "missingRequiredColumn").map((w) => w.quantity),
+      [1, 2],
+    );
   });
 });
 

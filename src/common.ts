@@ -78,16 +78,11 @@ export interface GefSource {
 }
 
 /**
- * The report type and version the file follows. Older files give it in
- * #PROCEDURECODE, which can also name something else, such as "NEN5140".
+ * The report type and version that the file follows. GEF-CPT-Report 1.1.2, par.
+ * 2.1.4: #PROCEDURECODE counts only when there is no #REPORTCODE.
  */
-export function getReport({
-  REPORTCODE,
-  PROCEDURECODE,
-}: GefHeader): VersionedCode | undefined {
-  const isReport = /(cpt|diss|bore)-?report/i.test(PROCEDURECODE?.code ?? "");
-  return REPORTCODE ?? (isReport ? PROCEDURECODE : undefined);
-}
+export const getReport = ({ REPORTCODE, PROCEDURECODE }: GefHeader) =>
+  REPORTCODE ?? PROCEDURECODE;
 
 const formatVersion = (version: VersionedCode["version"]) =>
   version && `${version.major}.${version.minor}.${version.patch}`;

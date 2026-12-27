@@ -1,7 +1,6 @@
+import type { GefSource } from "./common.js";
 import type { GefColumn, GefRecord } from "./data.js";
-import type { GefHeader } from "./header.js";
 import type { ColumnSpec } from "./spec/types.js";
-import type { WarningDetails } from "./warnings.js";
 
 // Layer 3: from the file's own column names to the same names in every file
 
@@ -60,84 +59,24 @@ export function toValues<Key extends string>(
   return result;
 }
 
-export interface RequiredColumn {
-  /** Any of these will do */
-  quantities: ReadonlyArray<number>;
-  description: string;
-}
-
-/** The checks on columns that CPT and DISS share */
-export function checkColumns(
-  columns: Array<GefColumn>,
-  records: Array<GefRecord>,
-  { COLUMNMINMAX }: GefHeader,
-  required: ReadonlyArray<RequiredColumn>,
-  warn: (warning: WarningDetails) => void,
-): void {
-  const quantities = new Map<number, Array<number>>();
-  for (const { number, quantity } of columns) {
-    if (quantity === undefined) {
-      warn({ type: "missingQuantity", column: number });
-    } else if (quantity > 0) {
-      quantities.set(quantity, [...(quantities.get(quantity) ?? []), number]);
+/** The columns and rows of a CPT or dissipation test */
+export function readRows<Spec extends ColumnSpec>(
+  { raw, warn }: GefSource,
+  specs: ReadonlyArray<Spec>,
+) {
+  const columns = nameColumns(raw.columns, specs);
+  const rows = raw.records.map((record, index) => {
+    const texts = record.texts.filter(Boolean);
+    const isComment = raw.header.COLUMNTEXT && texts.length > 0;
+    if (!isComment && texts.length > 0) {
+      const { line } = record;
+      warn({ type: "extraValues", line, record: index + 1, values: texts });
     }
-  }
-  for (const [quantity, numbers] of quantities) {
-    if (numbers.length > 1) {
-      warn({ type: "duplicateQuantity", quantity, columns: numbers });
-    }
-  }
-
-  for (const { quantities: options, description } of required) {
-    const [quantity] = options;
-    if (
-      quantity !== undefined &&
-      !options.some((option) => quantities.has(option))
-    ) {
-      warn({ type: "missingRequiredColumn", quantity, description });
-    }
-  }
-
-  for (const { number, min, max } of COLUMNMINMAX) {
-    // Void values are null and don't count
-    const values = records
-      .map((record) => record.values[number - 1])
-      .filter((value) => typeof value === "number");
-    const actualMin = values.reduce((a, b) => Math.min(a, b), Infinity);
-    const actualMax = values.reduce((a, b) => Math.max(a, b), -Infinity);
-    if (actualMin < min || actualMax > max) {
-      warn({
-        type: "columnMinMaxExceeded",
-        column: number,
-        actual: [actualMin, actualMax],
-        declared: [min, max],
-      });
-    }
-  }
-}
-
-/** Warn about values after the columns that #COLUMNTEXT doesn't announce */
-export function checkExtraValues(
-  records: Array<GefRecord>,
-  { COLUMNTEXT }: GefHeader,
-  warn: (warning: WarningDetails) => void,
-): void {
-  if (COLUMNTEXT) {
-    return;
-  }
-  records.forEach(({ line, texts }, index) => {
-    const values = texts.filter(Boolean);
-    if (values.length > 0) {
-      warn({ type: "extraValues", line, record: index + 1, values });
-    }
+    return {
+      ...toValues(record, columns),
+      /** Text at the end of the row, if #COLUMNTEXT says that it is there */
+      comment: isComment ? texts.join(" ") : undefined,
+    };
   });
-}
-
-/** The text at the end of a row, if #COLUMNTEXT says that it is there */
-export function getComment(
-  record: GefRecord | undefined,
-  { COLUMNTEXT }: GefHeader,
-): string | undefined {
-  const comment = record?.texts.filter(Boolean).join(" ");
-  return COLUMNTEXT && comment ? comment : undefined;
+  return { columns, rows };
 }

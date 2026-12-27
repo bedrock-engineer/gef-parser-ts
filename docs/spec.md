@@ -35,6 +35,10 @@ The first row starts at its own length, so inclination above it is not corrected
 
 `elevation` is the height in `#ZID` minus the depth. Lengths and depths that a file gives as negative numbers are made positive.
 
+## Report type
+
+`#REPORTCODE` says what type of file it is. `#PROCEDURECODE` counts only when there is no `#REPORTCODE`, as GEF-CPT-Report 1.1.2 says in par. 2.1.4.
+
 ## Separators
 
 The parser uses the separators in `#COLUMNSEPARATOR` and `#RECORDSEPARATOR`. It doesn't guess: if a file declares one that its data doesn't have, there is only a warning. Without these lines it uses those of the spec:
@@ -54,7 +58,7 @@ In BORE files both lines are compulsory, with these values.
 - `#COLUMNINFO` lines can be in any order, also with one missing. They are matched by column number.
 - Texts with commas that are not escaped keep their whole value. The last part is taken as the comment.
 - System codes can lack their leading zeros: `0` is `00000`.
-- The report type can be in `#PROCEDURECODE` in any version, and a file without a report type is read as a CPT.
+- A file without a report type that is known is read as a CPT, with a warning.
 - Samples are listed even if the file declares fewer.
 - A borehole without `#MEASUREMENTTEXT` 9 gives no warning, although it is compulsory: files from DINO don't have it.
 

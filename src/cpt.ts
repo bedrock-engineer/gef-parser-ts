@@ -1,13 +1,4 @@
-import {
-  checkColumns,
-  checkExtraValues,
-  getComment,
-  nameColumns,
-  toValues,
-  type Column,
-  type RequiredColumn,
-  type Values,
-} from "./columns.js";
+import { readRows, type Column, type Values } from "./columns.js";
 import { readBase, type GefBase, type GefSource } from "./common.js";
 import { calculateDepths } from "./depth.js";
 import type { FileReference, GefHeader, MeasurementVar } from "./header.js";
@@ -96,29 +87,22 @@ const DIALECTS: Record<CptDialect, ReadonlyArray<ItemDialect>> = {
  * 130 is in the tables of both, any other Dutch field settles that it is the
  * Dutch one.
  */
-function detectDialect(header: GefHeader): CptDialect {
-  const usesOneOf = (dialects: ReadonlyArray<ItemDialect>) => {
-    const isUsed = (
-      specs: ReadonlyArray<{ id: number; dialect: ItemDialect }>,
-      items: Array<{ id: number }>,
-    ) =>
-      specs.some(
-        ({ id, dialect }) =>
-          dialects.includes(dialect) && items.some((item) => item.id === id),
-      );
-    return (
-      isUsed(
-        CPT_MEASUREMENTS.filter(
-          ({ id, dialect }) => !(id === 130 && dialect === "bro"),
-        ),
-        header.MEASUREMENTVAR,
-      ) || isUsed(CPT_TEXTS, header.MEASUREMENTTEXT)
-    );
-  };
-  if (usesOneOf(["bro", "votb", "klasse1"])) {
+function detectDialect({
+  MEASUREMENTVAR,
+  MEASUREMENTTEXT,
+}: GefHeader): CptDialect {
+  const variables = new Set(MEASUREMENTVAR.map(({ id }) => id));
+  const texts = new Set(MEASUREMENTTEXT.map(({ id }) => id));
+  const used = new Set<ItemDialect>(
+    [
+      ...CPT_MEASUREMENTS.filter(({ id }) => id !== 130 && variables.has(id)),
+      ...CPT_TEXTS.filter(({ id }) => texts.has(id)),
+    ].map(({ dialect }) => dialect),
+  );
+  if (used.has("bro") || used.has("votb") || used.has("klasse1")) {
     return "dutch";
   }
-  return usesOneOf(["dov"]) ? "belgian" : "standard";
+  return used.has("dov") || variables.has(130) ? "belgian" : "standard";
 }
 
 export function readCptItems(
@@ -174,36 +158,25 @@ function readPreExcavationLayers(
     });
 }
 
-const REQUIRED_COLUMNS: ReadonlyArray<RequiredColumn> = [
-  { quantities: [1], description: "Penetration length" },
-  { quantities: [2], description: "Cone resistance" },
-];
-
 /** Some files wrongly give lengths and depths as negative numbers */
 const absolute = (value: number | null | undefined) =>
   typeof value === "number" ? Math.abs(value) : value;
 
 export function parseCpt(source: GefSource): Omit<GefCpt, "warnings" | "raw"> {
-  const { raw, warn } = source;
-  const { header, records } = raw;
+  const { header } = source.raw;
   const base = readBase(source);
   const dialect = detectDialect(header);
+  const surface = base.elevation?.height;
 
-  const columns = nameColumns(raw.columns, CPT_COLUMNS);
-  checkColumns(raw.columns, records, header, REQUIRED_COLUMNS, warn);
-  checkExtraValues(records, header, warn);
-
-  const values = records.map((record) => {
-    const row = toValues(record, columns);
+  const { columns, rows } = readRows(source, CPT_COLUMNS);
+  for (const row of rows) {
     for (const key of ["penetrationLength", "depth"] as const) {
       if (row[key] !== undefined) {
         row[key] = absolute(row[key]);
       }
     }
-    return row;
-  });
-  const depths = calculateDepths(values);
-  const surface = base.elevation?.height;
+  }
+  const depths = calculateDepths(rows);
 
   return {
     type: "CPT",
@@ -213,14 +186,13 @@ export function parseCpt(source: GefSource): Omit<GefCpt, "warnings" | "raw"> {
     preExcavationLayers: readPreExcavationLayers(header.SPECIMENVAR),
     children: header.CHILD,
     columns,
-    rows: values.map((row, index) => {
+    rows: rows.map((row, index) => {
       const depth = depths[index] ?? null;
       return {
         ...row,
         depth,
         elevation:
           surface === undefined || depth === null ? null : surface - depth,
-        comment: getComment(records[index], header),
       };
     }),
   };

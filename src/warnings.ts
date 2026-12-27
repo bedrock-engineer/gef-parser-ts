@@ -15,7 +15,7 @@ export type WarningDetails =
     }
   /** There is no #EOH, so the data block can't be found: there are no rows */
   | { type: "missingEndOfHeader" }
-  /** Neither #REPORTCODE nor #PROCEDURECODE names a report type; read as CPT */
+  /** #REPORTCODE, or else #PROCEDURECODE, names no known type; read as CPT */
   | { type: "unknownReportType"; value: string | undefined }
   /** An item that the report type makes compulsory is missing */
   | {

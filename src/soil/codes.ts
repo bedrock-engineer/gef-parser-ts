@@ -9,7 +9,7 @@
 // Single source of truth for the *structure* of the compositional core of
 // NEN 5104: main soils, admixtures, and grades. The grammar (`parseSoilCode`),
 // the text decoder (`decodeBoreCode`), and the description parser
-// (`getSoilCodeFromDescription`) are all interpreters over these tables, and
+// (`parseSoilDescription`) are all interpreters over these tables, and
 // consuming apps should derive from them instead of restating them.
 //
 // Spec *text* is a different matter: `NEN5104_SOIL_CODES` below transcribes
@@ -592,14 +592,6 @@ export function parseSoilDescription(description: string): SoilCode {
     admixtures,
     qualifiers: [],
   };
-}
-
-/**
- * Derive a NEN 5104-style soil code string from a free-text Dutch soil
- * description ("leem zwak zandig" -> "Lz1"); see `parseSoilDescription`.
- */
-export function getSoilCodeFromDescription(description: string): string {
-  return parseSoilDescription(description).lithology;
 }
 
 // =============================================================================

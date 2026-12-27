@@ -176,7 +176,6 @@ describe("report type", () => {
       code: "GEF-CPT-Report",
       version: "1.0.0",
     });
-    assert.deepEqual(missingIds(cpt, "REPORTCODE"), []);
     // Only compulsory from 1.1.0 on
     assert.deepEqual(missingIds(cpt), []);
 
@@ -197,19 +196,37 @@ describe("report type", () => {
     }
   });
 
-  test("a #PROCEDURECODE that names no report is not the report", () => {
-    const file = parse("#PROCEDURECODE= NEN5140");
-    assert.equal(file.file.report, undefined);
-    assert.equal(missingIds(file, "REPORTCODE").length, 1);
+  test("with a #REPORTCODE, #PROCEDURECODE does not count", () => {
+    // Example of GEF-BORE-Report, par. 2.4.1
+    const bore = parse(
+      "#PROCEDURECODE= A58, 1, 0, 0, brief d.d. 1999-09-09",
+      "#REPORTCODE= GEF-BORE-Report, 1, 0, 0",
+    );
+    assert.deepEqual(
+      [bore.type, bore.file.report.code],
+      ["BORE", "GEF-BORE-Report"],
+    );
+
+    const unknown = parse(
+      "#REPORTCODE= eigen",
+      "#PROCEDURECODE= GEF-BORE-Report,1,0,0",
+    );
+    assert.equal(unknown.type, "CPT");
+    assert.equal(ofType(unknown, "unknownReportType")[0].value, "eigen");
   });
 
   test("other report types are an error", () => {
-    for (const [code, error] of [
-      ["GEF-SIEVE-Report", "sieveNotSupported"],
-      ["GEF-BORE-CHILD", "boreChildNotSupported"],
-      ["GEF-BOREHOLE-Report", "boreholeReportNotSupported"],
+    for (const code of [
+      "GEF-SIEVE-Report",
+      "GEF-BORE-CHILD",
+      "GEF-BOREHOLE-Report",
     ]) {
-      assert.throws(() => parse(`#REPORTCODE= ${code},1,0,0`), gefError(error));
+      assert.throws(
+        () => parse(`#REPORTCODE= ${code},1,0,0`),
+        (error) =>
+          gefError("unsupportedReportType")(error) &&
+          error.message.includes(code),
+      );
     }
   });
 });
@@ -476,19 +493,17 @@ describe("data block", () => {
     );
   });
 
-  test("unusable column numbers leave the columns in the order of their lines", () => {
-    for (const numbers of [
-      [1, 1],
-      [1, 100000],
-    ]) {
-      const { rows } = parseCpt(
-        numbers.map((n, i) => `#COLUMNINFO= ${n}, m, c, ${i + 1}`),
+  test("a column number that is repeated or too high", () => {
+    for (const number of [1, 251]) {
+      const file = parseCpt(
+        [LENGTH, `#COLUMNINFO= ${number}, MPa, qc, 2`],
         ["3 4"],
       );
       assert.deepEqual(
-        [rows[0].penetrationLength, rows[0].coneResistance],
-        [3, 4],
+        file.columns.map((column) => column.name),
+        ["lengte"],
       );
+      assert.equal(ofType(file, "invalidHeader")[0].header, "COLUMNINFO");
     }
   });
 
@@ -529,6 +544,18 @@ describe("data block", () => {
       layers.map((layer) => layer.soilCode),
       ["Zs1", "Ks1"],
     );
+  });
+
+  test("a separator is only missing when the line says nothing", () => {
+    for (const [line, separator, missing] of [
+      ["#COLUMNSEPARATOR= -", "-", 0],
+      ["#COLUMNSEPARATOR= ,", ",", 0],
+      ["#COLUMNSEPARATOR= ", undefined, 1],
+    ]) {
+      const bore = parseBore([line]);
+      assert.equal(bore.raw.header.COLUMNSEPARATOR, separator);
+      assert.equal(missingIds(bore, "COLUMNSEPARATOR").length, missing);
+    }
   });
 
   test("a declared separator that is not in the data gives a warning", () => {

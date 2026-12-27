@@ -70,7 +70,7 @@ Give `parseGefFile` the bytes of the file if you can. Not every GEF file is UTF-
 
 GEF files are often sloppy, so the parser reads what it can and lists what is wrong in `warnings`. Each has a `type` to switch on and a `message` in English. [docs/warnings.md](docs/warnings.md) says what each one means for the data.
 
-It throws a `GefError` only when there is nothing useful to return. Its `code` is `"notGef"` for a text without GEF header lines, or says which report type is not supported, such as `"sieveNotSupported"`.
+It throws a `GefError` only when there is nothing useful to return. Its `code` is `"notGef"` for a text without GEF header lines, and `"unsupportedReportType"` for a type that is not supported, such as GEF-SIEVE.
 
 With `parseGefFile(file, { strict: true })` it also throws at the first header line that can't be read, with the code `"invalidHeader"`.
 
