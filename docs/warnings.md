@@ -21,7 +21,7 @@ A mistake that is in many rows gives one warning per column, or one for the file
 What it means for the data depends on the line:
 
 - **`#COLUMNVOID`**: the most important one. Without it the parser doesn't know which value stands for "not measured", so values such as -999 **look like real measurements**.
-- **`#COLUMNINFO`**: the column is named after its number, and has no known quantity. A line with the number of an earlier one is left out too.
+- **`#COLUMNINFO`**: the column is named after its number, and has no known quantity.
 - **`#ZID`** and **`#XYID`**: there is no `elevation` or `location`. This is also the case if the height or a coordinate is missing.
 - Other lines only cost their own value.
 
@@ -40,12 +40,12 @@ Check these before you use the data.
 | `missingValues`           | all       | A record has fewer values than there are columns                                   | The missing values are `null`                                  |
 | `extraValues`             | CPT, DISS | A row has more values than columns, and `#COLUMNTEXT` announces none               | They are left out of the rows; `raw.records` has them          |
 | `missingColumnInfo`       | all       | A column has no `#COLUMNINFO` line, also when only `#COLUMN` says that it is there | The column is named after its number: `column3`                |
+| `duplicateColumnInfo`     | all       | A column has more than one `#COLUMNINFO` line                                      | The first one counts                                           |
 | `invalidLayer`            | BORE      | A layer has no readable top or bottom, or its bottom is above its top              | The layer is left out                                          |
 | `missingSpecimenDepth`    | BORE      | A sample has no top or bottom depth                                                | The depth is `undefined`                                       |
 | `negativeLength`          | CPT       | The penetration length or depth is negative                                        | It is made positive                                            |
 | `unknownHeightSystem`     | all       | The height system in `#ZID` is not in the spec                                     | `elevation.system` is `undefined`; the height is kept          |
 | `unknownCoordinateSystem` | all       | The coordinate system in `#XYID` is not in the spec                                | `location.system` is `undefined`; the coordinates are kept     |
-| `unknownReportType`       | CPT       | The file has no report type, or one that is not known                              | Reads the file as a CPT                                        |
 
 ## Missing from the file
 
@@ -69,8 +69,8 @@ The data is not changed.
 
 Some files can't be loaded. `parseGefFile` then throws a `GefError`, with one of these codes:
 
-| `code`                  | What is wrong                                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `notGef`                | The text has no GEF header lines                                                                       |
-| `unsupportedReportType` | GEF-SIEVE, GEF-BORE-CHILD (lab results) and GEF-BOREHOLE-Report (standpipes). The `message` says which |
-| `invalidHeader`         | Only with `strict`: a header line can't be read. `line` says which one                                 |
+| `code`                  | What is wrong                                                                                                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `notGef`                | The text has no GEF header lines                                                                                                                                                  |
+| `unsupportedReportType` | The file has no report type, or another one than CPT, DISS or BORE, such as GEF-SIEVE, GEF-BORE-CHILD (lab results) or GEF-BOREHOLE-Report (standpipes). The `message` says which |
+| `invalidHeader`         | Only with `strict`: a header line can't be read. `line` says which one                                                                                                            |

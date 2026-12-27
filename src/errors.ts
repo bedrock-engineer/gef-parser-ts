@@ -1,7 +1,7 @@
 export type GefErrorCode =
   /** No GEF header lines in the text */
   | "notGef"
-  /** Such as GEF-SIEVE; the message names it */
+  /** No report type, or another one than CPT, DISS or BORE */
   | "unsupportedReportType"
   /** Only with the `strict` option */
   | "invalidHeader";

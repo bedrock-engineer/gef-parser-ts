@@ -1,5 +1,5 @@
 import { parseBore, type GefBore } from "./bore.js";
-import { getReport, type GefSource } from "./common.js";
+import { getReport } from "./common.js";
 import { parseCpt, type GefCpt } from "./cpt.js";
 import { checkColumns, checkRequiredItems } from "./checks.js";
 import { orderColumns, readRecords } from "./data.js";
@@ -20,35 +20,31 @@ export interface ParseOptions {
   strict?: boolean;
 }
 
-/** What a report code has in it, most specific first */
-const REPORT_TYPES: ReadonlyArray<[part: string, type: GefType | undefined]> = [
-  ["siev", undefined],
-  // Companions of a GEF-BORE-Report (lab parameters, standpipes). Their columns
-  // and variables have other meanings than those of a borehole.
-  ["bore-child", undefined],
-  ["borehole", undefined],
-  ["bore", "BORE"],
-  ["diss", "DISS"],
-  ["cpt", "CPT"],
+/** What a report code has in it, however the rest is written */
+const REPORT_TYPES: ReadonlyArray<[code: RegExp, type: GefType]> = [
+  [/cpt/i, "CPT"],
+  [/diss/i, "DISS"],
+  // Not GEF-BORE-CHILD (lab results) and GEF-BOREHOLE-Report (standpipes), whose
+  // columns and variables have other meanings
+  [/bore(?!-child|hole)/i, "BORE"],
 ];
 
-function detectType(header: GefHeader, warn: GefSource["warn"]): GefType {
-  const code = getReport(header)?.code;
-  const found = REPORT_TYPES.find(([part]) =>
-    code?.toLowerCase().includes(part),
-  );
-  if (!found) {
-    warn({ type: "unknownReportType", value: code });
-    return "CPT";
-  }
-  const [, type] = found;
-  if (!type) {
+function detectType(header: GefHeader): GefType {
+  const report = getReport(header);
+  if (!report) {
     throw new GefError(
       "unsupportedReportType",
-      `${code ?? ""} files are not supported`,
+      "The file has no #REPORTCODE or #PROCEDURECODE",
     );
   }
-  return type;
+  const found = REPORT_TYPES.find(([code]) => code.test(report.code));
+  if (!found) {
+    throw new GefError(
+      "unsupportedReportType",
+      `Files with report type "${report.code}" are not supported`,
+    );
+  }
+  return found[1];
 }
 
 const PARSERS = { CPT: parseCpt, BORE: parseBore, DISS: parseDiss };
@@ -86,7 +82,7 @@ export function parseGefFile(
 
   const { lines, data, dataLine } = tokenize(decodeText(input), warn);
   const header = readHeader(lines, warn);
-  const type = detectType(header, warn);
+  const type = detectType(header);
 
   const columns = orderColumns(header, warn);
   const isBinary = /^binary/i.test(header.DATAFORMAT ?? "");

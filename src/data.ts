@@ -31,15 +31,23 @@ export function orderColumns(
   { COLUMN = 0, COLUMNINFO }: GefHeader,
   warn: (warning: WarningDetails) => void,
 ): Array<GefColumn> {
-  const byNumber = new Map(COLUMNINFO.map((column) => [column.number, column]));
-  const count = Math.max(COLUMN, ...byNumber.keys());
+  const count = Math.max(COLUMN, ...COLUMNINFO.map(({ number }) => number));
   return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
-    const column = byNumber.get(number);
+    const [column, ...others] = COLUMNINFO.filter(
+      (item) => item.number === number,
+    );
     if (!column) {
       warn({ type: "missingColumnInfo", column: number });
+      return { number, name: "", unit: "", quantity: undefined };
     }
-    return column ?? { number, name: "", unit: "", quantity: undefined };
+    if (others.length > 0) {
+      warn({ type: "duplicateColumnInfo", column: number });
+    }
+    if (column.quantity === undefined) {
+      warn({ type: "missingQuantity", column: number });
+    }
+    return column;
   });
 }
 

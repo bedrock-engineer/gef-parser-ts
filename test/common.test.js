@@ -23,6 +23,7 @@ describe("reading the text", () => {
     "#TESTID= Één",
     LENGTH,
     CONE,
+    "#REPORTCODE= GEF-CPT-Report,1,1,2",
     "#EOH=",
     "0.5 10",
     "1.0 20",
@@ -88,7 +89,7 @@ describe("reading the text", () => {
     });
     assert.equal(raw.header.TESTID, "Één");
     assert.equal(raw.columns[1].name, "qc");
-    assert.deepEqual(raw.records[1], { line: 7, values: [1, 20], texts: [] });
+    assert.deepEqual(raw.records[1], { line: 8, values: [1, 20], texts: [] });
   });
 });
 
@@ -113,6 +114,7 @@ describe("header lines that can't be read", () => {
         "#TESTID= B1",
         LENGTH,
         CONE,
+        "#REPORTCODE= GEF-CPT-Report,1,1,2",
         "#EOH=",
         "1 2",
       ].join("\n");
@@ -156,7 +158,15 @@ describe("header lines that can't be read", () => {
 
   test("without #EOH only the header is read", () => {
     const file = parseGefFile(
-      [LENGTH, CONE, "#LASTSCAN= 2", "#TESTID= B1", "1 2", "3 4"].join("\n"),
+      [
+        "#REPORTCODE= GEF-CPT-Report,1,1,2",
+        LENGTH,
+        CONE,
+        "#LASTSCAN= 2",
+        "#TESTID= B1",
+        "1 2",
+        "3 4",
+      ].join("\n"),
     );
     assert.equal(file.testId, "B1");
     assert.deepEqual(file.rows, []);
@@ -185,18 +195,6 @@ describe("report type", () => {
     assert.equal(parse(DISS, "#REPORTCODE= GEF-CPT-Report,1,1,0").type, "CPT");
   });
 
-  test("without a known one the file is read as a CPT, with a warning", () => {
-    for (const lines of [
-      [],
-      ["#PROCEDURECODE= NEN5140"],
-      ["#REPORTCODE= eigen"],
-    ]) {
-      const file = parse(...lines);
-      assert.equal(file.type, "CPT");
-      assert.equal(ofType(file, "unknownReportType").length, 1);
-    }
-  });
-
   test("with a #REPORTCODE, #PROCEDURECODE does not count", () => {
     // Example of GEF-BORE-Report, par. 2.4.1
     const bore = parse(
@@ -208,12 +206,11 @@ describe("report type", () => {
       ["BORE", "GEF-BORE-Report"],
     );
 
-    const unknown = parse(
-      "#REPORTCODE= eigen",
-      "#PROCEDURECODE= GEF-BORE-Report,1,0,0",
+    assert.throws(
+      () =>
+        parse("#REPORTCODE= eigen", "#PROCEDURECODE= GEF-BORE-Report,1,0,0"),
+      gefError("unsupportedReportType"),
     );
-    assert.equal(unknown.type, "CPT");
-    assert.equal(ofType(unknown, "unknownReportType")[0].value, "eigen");
   });
 
   test("other report types are an error", () => {
@@ -221,6 +218,7 @@ describe("report type", () => {
       "GEF-SIEVE-Report",
       "GEF-BORE-CHILD",
       "GEF-BOREHOLE-Report",
+      "eigen",
     ]) {
       assert.throws(
         () => parse(`#REPORTCODE= ${code},1,0,0`),
@@ -229,6 +227,7 @@ describe("report type", () => {
           error.message.includes(code),
       );
     }
+    assert.throws(() => parse(), gefError("unsupportedReportType"));
   });
 });
 
@@ -496,18 +495,19 @@ describe("data block", () => {
     );
   });
 
-  test("a column number that is repeated or too high", () => {
-    for (const number of [1, 251]) {
-      const file = parseCpt(
-        [LENGTH, `#COLUMNINFO= ${number}, MPa, qc, 2`],
-        ["3 4"],
-      );
-      assert.deepEqual(
-        file.columns.map((column) => column.name),
-        ["lengte"],
-      );
-      assert.equal(ofType(file, "invalidHeader")[0].header, "COLUMNINFO");
-    }
+  test("a column with two lines, or a number that is too high", () => {
+    const twice = parseCpt([LENGTH, "#COLUMNINFO= 1, MPa, qc, 2"], ["3"]);
+    assert.deepEqual(twice.rows[0].penetrationLength, 3);
+    assert.deepEqual(
+      ofType(twice, "duplicateColumnInfo").map((w) => w.column),
+      [1],
+    );
+    // The line that doesn't count has no quantity to offer
+    assert.equal(ofType(twice, "missingRequiredColumn")[0].quantity, 2);
+
+    const high = parseCpt([LENGTH, "#COLUMNINFO= 251, MPa, qc, 2"], ["3"]);
+    assert.equal(high.columns.length, 1);
+    assert.equal(ofType(high, "invalidHeader")[0].header, "COLUMNINFO");
   });
 
   test("a column without a quantity gives a warning", () => {

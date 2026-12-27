@@ -16,8 +16,6 @@ export type WarningDetails =
     }
   /** There is no #EOH, so the data block can't be found: there are no rows */
   | { type: "missingEndOfHeader" }
-  /** #REPORTCODE, or else #PROCEDURECODE, names no known type; read as CPT */
-  | { type: "unknownReportType"; value: string | undefined }
   /** An item that the report type makes compulsory is missing */
   | {
       type: "missingRequiredItem";
@@ -31,6 +29,8 @@ export type WarningDetails =
   // -- Columns --
   /** A column of the data block has no #COLUMNINFO line */
   | { type: "missingColumnInfo"; column: number }
+  /** A column has more than one #COLUMNINFO line; the first one counts */
+  | { type: "duplicateColumnInfo"; column: number }
   /** A #COLUMNINFO line doesn't say which quantity the column holds */
   | { type: "missingQuantity"; column: number }
   | {
@@ -111,11 +111,6 @@ function describe(warning: WarningDetails): string {
     case "missingEndOfHeader": {
       return "The header has no #EOH, so there is no data";
     }
-    case "unknownReportType": {
-      return warning.value
-        ? `Unknown report type "${warning.value}", read as a CPT`
-        : "The file has no report type, read as a CPT";
-    }
     case "missingRequiredItem": {
       const { header, id, description } = warning;
       return id === undefined
@@ -130,6 +125,9 @@ function describe(warning: WarningDetails): string {
     }
     case "missingColumnInfo": {
       return `Column ${warning.column} has no #COLUMNINFO`;
+    }
+    case "duplicateColumnInfo": {
+      return `Column ${warning.column} has more than one #COLUMNINFO, the first one counts`;
     }
     case "missingQuantity": {
       return `#COLUMNINFO doesn't say which quantity column ${warning.column} holds`;

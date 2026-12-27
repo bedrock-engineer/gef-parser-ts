@@ -85,7 +85,7 @@ proj4.defs(
 
 It also overwrote your own definition of `EPSG:28992`.
 
-`GEF-BORE-CHILD` and `GEF-BOREHOLE-Report` files are now refused. They were read as boreholes.
+`GEF-BORE-CHILD` and `GEF-BOREHOLE-Report` files are now refused. They were read as boreholes. Files without a report type, or with one that is not known, are refused too. They were read as CPTs.
 
 ### Added
 

@@ -46,14 +46,11 @@ export function checkRequiredItems(
 }
 
 export function checkColumns(type: GefType, { raw, warn }: GefSource): void {
-  const { records, header } = raw;
+  const { columns, records, header } = raw;
 
   const quantities = new Map<number, Array<number>>();
-  // Columns without a line have a warning already
-  for (const { number, quantity } of header.COLUMNINFO) {
-    if (quantity === undefined) {
-      warn({ type: "missingQuantity", column: number });
-    } else if (quantity > 0) {
+  for (const { number, quantity } of columns) {
+    if (quantity !== undefined && quantity > 0) {
       quantities.set(quantity, [...(quantities.get(quantity) ?? []), number]);
     }
   }

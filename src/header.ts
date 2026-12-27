@@ -150,31 +150,15 @@ const readHeight = ([code, height, uncertainty]: Array<string>) => ({
   uncertainty: readUncertainty(uncertainty),
 });
 
-interface ColumnInfo {
-  number: number;
-  unit: string;
-  name: string;
-  quantity: number | undefined;
-}
-
 // The maximum in the GEF standard
 const MAX_COLUMNS = 250;
 
-function readColumnInfo(
-  [number, unit = "", name = "", quantity]: Array<string>,
-  earlier: Array<ColumnInfo>,
-): ColumnInfo {
-  const column = {
-    number: requireInteger(number, "The column number", 1, MAX_COLUMNS),
-    unit,
-    name,
-    quantity: toInteger(quantity),
-  };
-  if (earlier.some((other) => other.number === column.number)) {
-    throw new InvalidLine(`Column ${column.number} already has a line`);
-  }
-  return column;
-}
+const readColumnInfo = ([number, unit, name, quantity]: Array<string>) => ({
+  number: requireInteger(number, "The column number", 1, MAX_COLUMNS),
+  unit: unit ?? "",
+  name: name ?? "",
+  quantity: toInteger(quantity),
+});
 
 export interface MeasurementVar {
   id: number;
@@ -390,9 +374,7 @@ export function readHeader(
       if (isSingle) {
         single[name] ??= SINGLE[name as keyof Single](fields);
       } else {
-        const earlier = (repeated[name] ??= []);
-        const read = REPEATED[name as keyof Repeated];
-        earlier.push(read(fields, earlier as Array<ColumnInfo>));
+        repeated[name]?.push(REPEATED[name as keyof Repeated](fields));
       }
     } catch (error) {
       if (!(error instanceof InvalidLine)) {
