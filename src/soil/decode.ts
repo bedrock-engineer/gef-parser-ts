@@ -28,8 +28,8 @@ import {
   parseSoilCode,
   type SoilAdmixture,
   type SoilCode,
-} from "./gef-bore-codes.js";
-import * as dino from "./gef-bore-dino-codes.js";
+} from "./codes.js";
+import * as dino from "./dino-codes.js";
 
 // Decoding of GEF-BORE layer codes, in steps:
 //   1. look each code up once, which gives its kind and text (findBoreCode)
@@ -316,7 +316,6 @@ export interface BoreLayerDetails extends Partial<
 
 interface DecodedBoreLayer {
   soilCode: string;
-  additionalCodes: Array<string>;
   soil: SoilCode;
   soilText: string;
   details: BoreLayerDetails;
@@ -419,7 +418,6 @@ export function decodeBoreLayer(fields: Array<string>): DecodedBoreLayer {
 
   return {
     soilCode,
-    additionalCodes,
     soil: parseSoilCode(soilCode),
     soilText: text,
     details,

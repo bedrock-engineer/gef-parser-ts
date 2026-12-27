@@ -12,25 +12,9 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./cpt": {
-      "types": "./dist/cpt.d.ts",
-      "default": "./dist/cpt.js"
-    },
-    "./bore": {
-      "types": "./dist/bore.d.ts",
-      "default": "./dist/bore.js"
-    },
-    "./bore-codes": {
-      "types": "./dist/bore-codes.d.ts",
-      "default": "./dist/bore-codes.js"
-    },
-    "./diss": {
-      "types": "./dist/diss.d.ts",
-      "default": "./dist/diss.js"
-    },
-    "./coordinates": {
-      "types": "./dist/coordinates-public.d.ts",
-      "default": "./dist/coordinates-public.js"
+    "./spec": {
+      "types": "./dist/spec.d.ts",
+      "default": "./dist/spec.js"
     }
   },
   "files": [
@@ -41,22 +25,20 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc && mkdir -p dist/wasm && cp src/wasm/* dist/wasm/",
+    "build": "rm -rf dist && tsc",
     "dev": "tsc --watch",
-    "test": "npm run build && node test/test.js",
+    "test": "npm run build && node --test test/*.test.js",
     "prepublishOnly": "npm run build",
     "release": "GITHUB_TOKEN=$(gh auth token) release-it",
     "knip": "knip",
     "lint": "eslint src",
-    "format": "prettier -w src"
-  },
-  "dependencies": {
-    "zod": "^4.4.3"
+    "format": "prettier -w src test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.8.0",
     "eslint-package-json": "^0.3.0",
+    "fast-check": "^5.0.1",
     "knip": "^5.73.3",
     "prettier": "^3.9.5",
     "release-it": "^21.0.2",

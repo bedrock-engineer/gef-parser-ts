@@ -3,23 +3,6 @@
  * All descriptions are in Dutch as per the original specification
  */
 
-/** Table 2.18: Quantity numbers for layer characteristic columns */
-// Per GEF-BORE spec section 2.3.2.1
-export const BORE_LAYER_QUANTITY = {
-  // Required fields
-  DEPTH_TOP: 1, // verplicht
-  DEPTH_BOTTOM: 2, // verplicht
-
-  // Optional fields
-  CLAY_PERCENT: 3, // optioneel - Lutum percentage
-  SILT_PERCENT: 4, // optioneel - Silt percentage
-  SAND_PERCENT: 5, // optioneel - Zand percentage
-  GRAVEL_PERCENT: 6, // optioneel - Grind percentage
-  ORGANIC_PERCENT: 7, // optioneel - Organische stof percentage
-  SAND_MEDIAN: 8, // optioneel - Zandmediaan
-  GRAVEL_MEDIAN: 9, // optioneel - Grindmediaan
-} as const;
-
 // =============================================================================
 // NEN 5104 vocabulary (canonical grammar)
 //
@@ -219,7 +202,7 @@ export const COLOR_INTENSITIES: Record<string, string> = {
   DO: "donker",
 };
 
-/** Table 2.20: Hoofdkleur, and the intensities of par. 2.3.2.2 */
+/** Table 2.20: Hoofdkleur */
 export const MAIN_COLORS: Record<string, string> = {
   BL: "blauw",
   BR: "bruin",
@@ -233,7 +216,6 @@ export const MAIN_COLORS: Record<string, string> = {
   WI: "wit",
   RZ: "roze",
   ZW: "zwart",
-  ...COLOR_INTENSITIES,
 };
 
 /** Table 2.21: Zandmediaanklasse */
@@ -658,7 +640,7 @@ export interface SoilCode {
 /**
  * Parse a GEF-BORE soil code into its NEN 5104 structure. This is the single
  * source of truth for the grammar of these codes; `decodeBoreCode` (text, in
- * gef-bore-decode.ts) is an interpreter built on top of it. (Soil-log colours live in the consuming
+ * decode.ts) is an interpreter built on top of it. (Soil-log colours live in the consuming
  * app, e.g. gef-webapp's `getSoilColor`, also built on this parser.)
  *
  * Always returns a structure — never throws. Special codes that don't start

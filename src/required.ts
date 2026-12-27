@@ -1,51 +1,29 @@
-import type { GefFileType } from "./gef-common.js";
-import type {
-  GefBoreHeaders,
-  GefCptHeaders,
-  GefDissHeaders,
-} from "./gef-schemas.js";
-import { getReportCode } from "./gef-schemas.js";
-import type { GefWarning } from "./gef-warnings.js";
+import { getReport, type GefSource } from "./common.js";
+import { isFilledIn, toNumber, type GefHeader } from "./header.js";
 
-type Headers = Partial<GefCptHeaders & GefBoreHeaders & GefDissHeaders>;
+export type GefType = "CPT" | "BORE" | "DISS";
 
 interface RequiredItem {
-  header: keyof Headers;
+  header: string;
   /** For #MEASUREMENTTEXT and #MEASUREMENTVAR: which one, and what it holds */
   id?: number;
   description?: string;
   /** Only required when this holds */
-  when?: (headers: Headers) => boolean;
+  when?: ((header: GefHeader) => boolean) | undefined;
 }
 
 // GEF-CPT-Report 1.1.0 made the fixed horizontal level compulsory
-const isCpt11 = (headers: Headers) => {
-  const { major = 0, minor = 0 } = getReportCode(headers) ?? {};
+const isCpt11 = (header: GefHeader) => {
+  const { major = 0, minor = 0 } = getReport(header)?.version ?? {};
   return major > 1 || (major === 1 && minor >= 1);
 };
 
-const isNen5104 = ({ MEASUREMENTCODE }: Headers) =>
+const isNen5104 = ({ MEASUREMENTCODE }: GefHeader) =>
   /NEN\s*5104/i.test(MEASUREMENTCODE?.code ?? "");
 
-// The report types share the numbers of these texts
-const LOCAL_SYSTEM: ReadonlyArray<RequiredItem> = [
-  {
-    header: "MEASUREMENTTEXT",
-    id: 7,
-    description: "Own coordinate system",
-    when: ({ XYID }) => XYID?.coordinateSystem === "00000",
-  },
-  {
-    header: "MEASUREMENTTEXT",
-    id: 8,
-    description: "Own reference level",
-    when: ({ ZID }) => ZID?.code === "00000",
-  },
-];
-
 // Section 3.7: only with inclination in X and Y direction (quantities 21, 22)
-const hasInclinationXY = ({ COLUMNINFO = [] }: Headers) =>
-  COLUMNINFO.some(({ quantityNumber }) => [21, 22].includes(quantityNumber));
+const hasInclinationXY = ({ COLUMNINFO }: GefHeader) =>
+  COLUMNINFO.some(({ quantity }) => quantity === 21 || quantity === 22);
 
 const text = (
   id: number,
@@ -59,7 +37,6 @@ const variable = (id: number, description: string): RequiredItem => ({
   description,
 });
 
-// ZID and XYID are left out: they have checks of their own, for every file type.
 const COMMON: ReadonlyArray<RequiredItem> = [
   { header: "GEFID" },
   { header: "COLUMN" },
@@ -70,16 +47,20 @@ const COMMON: ReadonlyArray<RequiredItem> = [
   { header: "LASTSCAN" },
   { header: "PROJECTID" },
   { header: "TESTID" },
+  { header: "XYID" },
+  { header: "ZID" },
   {
     header: "REPORTCODE",
     // GEF-CPT-Report 1.0.0 used #PROCEDURECODE for this
-    when: (headers) => !getReportCode(headers),
+    when: (header) => !getReport(header),
   },
-  ...LOCAL_SYSTEM,
+  // The report types share the numbers of these texts
+  text(7, "Own coordinate system", ({ XYID }) => XYID?.code === "00000"),
+  text(8, "Own reference level", ({ ZID }) => ZID?.code === "00000"),
 ];
 
 /** Compulsory items per report type (the bold items in the GEF specs) */
-const REQUIRED: Record<GefFileType, ReadonlyArray<RequiredItem>> = {
+const REQUIRED: Record<GefType, ReadonlyArray<RequiredItem>> = {
   // GEF-CPT-Report, section 3.1
   CPT: [
     ...COMMON,
@@ -120,30 +101,26 @@ const REQUIRED: Record<GefFileType, ReadonlyArray<RequiredItem>> = {
   ],
 };
 
-/** Warn about each compulsory item of the file's report type that is missing */
+/**
+ * Warn about each compulsory item of the report type that is missing. A line
+ * that is there but can't be read has a warning of its own already.
+ */
 export function checkRequiredItems(
-  filename: string,
-  fileType: GefFileType,
-  headers: Headers,
-): Array<GefWarning> {
-  const isPresent = ({ header, id }: RequiredItem) => {
-    if (id === undefined) {
-      return headers[header] !== undefined && headers[header] !== "";
+  type: GefType,
+  { raw, warn }: GefSource,
+): void {
+  const present = new Set<string>();
+  for (const line of raw.lines) {
+    const isSeparator = line.name.endsWith("SEPARATOR");
+    if (isFilledIn(line) || (isSeparator && line.fields.length > 1)) {
+      present.add(line.name);
+      present.add(`${line.name} ${toNumber(line.fields[0]) ?? ""}`);
     }
-    const items =
-      header === "MEASUREMENTTEXT"
-        ? headers.MEASUREMENTTEXT
-        : headers.MEASUREMENTVAR;
-    return items?.some((item) => item.id === id) ?? false;
-  };
-
-  return REQUIRED[fileType]
-    .filter((item) => (item.when?.(headers) ?? true) && !isPresent(item))
-    .map(({ header, id, description }) => ({
-      type: "missingRequiredItem",
-      filename,
-      header,
-      id,
-      description,
-    }));
+  }
+  for (const { header, id, description, when } of REQUIRED[type]) {
+    const name = id === undefined ? header : `${header} ${id}`;
+    if (!present.has(name) && (when?.(raw.header) ?? true)) {
+      warn({ type: "missingRequiredItem", header, id, description });
+    }
+  }
 }

@@ -6,8 +6,6 @@ import tseslint from "typescript-eslint";
 import packageJson from "eslint-package-json";
 
 export default defineConfig(
-  // Generated wasm-bindgen artifacts — do not lint
-  { ignores: ["src/wasm/"] },
   eslint.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   tseslint.configs.strictTypeChecked,
