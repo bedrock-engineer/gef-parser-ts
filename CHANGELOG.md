@@ -20,6 +20,33 @@ The parser was checked against the GEF-CPT, GEF-DISS and GEF-BORE specs ([#4](ht
 | CPT: `trueDepth` was 0 for a row without a length or depth      | The row has no `trueDepth` and `elevation`                                       |
 | CPT: `processed.extension` was `"bro"`                          | `"dutch"`: BRO, VOTB and klasse 1 together                                       |
 | CPT: `descriptionEn` in `klasse1MeasurementTextVariables`       | `description`, as in the other tables                                            |
+| CPT: `row.preExcavatedDepth`, on every row                      | `processed.measurements.preExcavatedDepth?.value`                                |
+| CPT: `row.isVoid`                                               | Compare the penetration length with the pre-excavated depth                      |
+| `processed.location.wgs84`, `wgs84Error` and `convertToWGS84()` | Convert with your own library; see below                                         |
+| `proj4def` in `COORDINATE_SYSTEMS`                              | See below                                                                        |
+
+The parser no longer depends on proj4. It gives the coordinates with their EPSG code. If you use proj4 yourself, note that the parser used to register these definitions in it, so add those you need:
+
+```typescript
+proj4.defs(
+  "EPSG:28992",
+  "+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.417,50.3319,465.552,-0.398957,0.343988,-1.8774,4.0725 +units=m +no_defs",
+);
+proj4.defs(
+  "EPSG:23031",
+  "+proj=utm +zone=31 +ellps=intl +towgs84=-89.5,-93.8,-123.1,0,0,-0.156,1.2 +units=m +no_defs",
+);
+proj4.defs(
+  "EPSG:23032",
+  "+proj=utm +zone=32 +ellps=intl +towgs84=-89.5,-93.8,-123.1,0,0,-0.156,1.2 +units=m +no_defs",
+);
+proj4.defs(
+  "EPSG:31370",
+  "+proj=lcc +lat_0=90 +lon_0=4.36748666666667 +lat_1=51.1666672333333 +lat_2=49.8333339 +x_0=150000.013 +y_0=5400088.438 +ellps=intl +towgs84=-106.8686,52.2978,-103.7239,0.3366,-0.457,1.8422,-1.2747 +units=m +no_defs",
+);
+```
+
+It also overwrote your own definition of `EPSG:28992`.
 
 Also:
 

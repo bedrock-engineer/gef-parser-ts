@@ -64,11 +64,11 @@ describe('CPT (example_cpt.gef)', async () => {
     assert.equal(cpt.processed.extension, 'dutch');
   });
 
-  test('location: coordinate system 31000 with WGS84 conversion', () => {
+  test('location: coordinate system 31000', () => {
     assert.equal(cpt.processed.location?.coordinateSystem?.code, '31000');
     assert.equal(cpt.processed.location?.originalX, 155000.543);
     assert.equal(cpt.processed.location?.originalY, 463000.22);
-    assert.notEqual(cpt.processed.location?.wgs84, null);
+    assert.equal(cpt.processed.location?.coordinateSystem?.epsg, 'EPSG:28992');
   });
 
   test('elevation: height system 31000, surface 2.01', () => {
@@ -185,7 +185,6 @@ describe('XYID coordinate system (example_cpt.gef variants)', async () => {
     const cpt = await withXyid('#XYID= 99999, 155000.543, 463000.22');
     const location = cpt.processed.location;
     assert.equal(location?.coordinateSystem, null);
-    assert.equal(location?.wgs84, null);
     assert.equal(location?.originalX, 155000.543);
     assert.ok(
       cpt.warnings.some(
@@ -205,7 +204,6 @@ describe('XYID coordinate system (example_cpt.gef variants)', async () => {
   test('extra values are ignored', async () => {
     const cpt = await withXyid('#XYID= 31000, 155000.543, 463000.22, 0.1, 0.1, 9');
     assert.equal(cpt.processed.location?.coordinateSystem?.code, '31000');
-    assert.notEqual(cpt.processed.location?.wgs84, null);
   });
 });
 
@@ -616,18 +614,22 @@ describe('GEF syntax shared by all file types (example_cpt.gef variants)', async
     assert.ok(!cpt.warnings.some((w) => w.type.startsWith('unknown')));
   });
 
-  // Expected values from PROJ, EPSG:1311 (ED50 to WGS 84 (18))
   test('UTM codes are ED50 with central meridians 3°E and 9°E', async () => {
-    for (const [code, epsg, lon, lat] of [
-      ['31001', 'EPSG:23031', 2.99866128, 51.98877768],
-      ['31002', 'EPSG:23032', 8.99881184, 51.98883989],
+    for (const [code, epsg] of [
+      ['31001', 'EPSG:23031'],
+      ['31002', 'EPSG:23032'],
     ]) {
       const cpt = await small([`#XYID= ${code}, 500000, 5760000`], ['1 2 3']);
-      const { coordinateSystem, wgs84 } = cpt.processed.location;
+      const { coordinateSystem } = cpt.processed.location;
       assert.equal(coordinateSystem.epsg, epsg);
-      assert.ok(Math.abs(wgs84.lon - lon) < 1e-6, `${code} lon ${wgs84.lon}`);
-      assert.ok(Math.abs(wgs84.lat - lat) < 1e-6, `${code} lat ${wgs84.lat}`);
     }
+  });
+
+  test('the pre-excavated depth is given once, not on each row', async () => {
+    const cpt = await small(['#MEASUREMENTVAR= 13, 1.5, m, voorgeboord'], ['1 2 3', '2 2 3']);
+    assert.equal(cpt.processed.measurements.preExcavatedDepth.value, 1.5);
+    assert.ok(cpt.data.every((row) => !('preExcavatedDepth' in row) && !('isVoid' in row)));
+    assert.deepEqual(cpt.data.map((row) => row.trueDepth), [1, 2]);
   });
 
   test('trueDepth uses the inclination components when there is no resultant', async () => {

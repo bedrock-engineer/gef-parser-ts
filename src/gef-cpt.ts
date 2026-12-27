@@ -360,7 +360,6 @@ export function parseGefCptData(
     normalizedRows as Array<Record<string, number>>,
     columnInfo,
     headers.ZID,
-    headers.MEASUREMENTVAR,
   );
 
   return {

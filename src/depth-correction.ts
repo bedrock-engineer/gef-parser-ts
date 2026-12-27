@@ -1,5 +1,4 @@
-import type { ColumnInfo, ZID, MeasurementVar } from "./gef-schemas.js";
-import { getMeasurementVarValue } from "./gef-common.js";
+import type { ColumnInfo, ZID } from "./gef-schemas.js";
 import { findColumnByQuantity } from "./gef-cpt.js";
 
 /**
@@ -14,8 +13,6 @@ const QUANTITY_NUMBERS = {
   INCLINATION_X: 21,
   INCLINATION_Y: 22,
 } as const;
-
-const PRE_EXCAVATED_DEPTH_MEASUREMNTVAR_ID = 13;
 
 /**
  * How to read a row's inclination from the vertical, in degrees: the resultant
@@ -166,12 +163,7 @@ function calculateElevation(
   });
 }
 
-export type CptRow = Record<
-  string,
-  number | boolean | string | null | undefined
-> & {
-  preExcavatedDepth: number;
-  isVoid?: boolean;
+export type CptRow = Record<string, number | string | null | undefined> & {
   comment?: string;
 };
 
@@ -182,55 +174,13 @@ export type CptRow = Record<
  * - trueDepth: Inclination-corrected depth (positive, increasing down)
  * - elevation: Height relative to datum like NAP (can be negative)
  *
- * Handles pre-excavated depth (MEASUREMENTVAR 13) which indicates
- * soil was removed before testing, so first measurements start at that depth.
+ * A pre-excavated depth does not change these: the penetration length is still
+ * measured from the reference level.
  */
 export function addComputedDepthColumns(
   data: Array<Record<string, number>>,
   columnInfo: Array<ColumnInfo>,
   zid: ZID | undefined,
-  measurementVars: Array<MeasurementVar> | undefined,
 ): Array<CptRow> {
-  const preExcavatedDepth = measurementVars
-    ? (getMeasurementVarValue(
-        measurementVars,
-        PRE_EXCAVATED_DEPTH_MEASUREMNTVAR_ID,
-      ) ?? 0)
-    : 0;
-
-  // First calculate true depth
-  let result = calculateTrueDepth(data, columnInfo);
-
-  // Then calculate elevation if ZID is available
-  // Pre-excavated depth doesn't affect elevation calculation since
-  // the penetration length is still measured from the reference level
-  result = calculateElevation(result, zid);
-
-  // Mark rows in pre-excavation zone as void
-  if (preExcavatedDepth > 0) {
-    const penetrationCol = findColumnByQuantity(
-      columnInfo,
-      QUANTITY_NUMBERS.PENETRATION_LENGTH,
-    );
-    const penetrationKey = penetrationCol?.name;
-
-    const resultWithVoid: Array<CptRow> = result.map((row) => {
-      const penetration = penetrationKey ? (row[penetrationKey] ?? 0) : 0;
-      // Per GEF spec section 3.6.2, data in pre-excavation zone should be treated as void
-      const isVoid = penetration < preExcavatedDepth;
-
-      return {
-        ...row,
-        preExcavatedDepth,
-        isVoid,
-      };
-    });
-    return resultWithVoid;
-  }
-
-  // Add preExcavatedDepth to all rows even if it's 0
-  return result.map((row) => ({
-    ...row,
-    preExcavatedDepth,
-  }));
+  return calculateElevation(calculateTrueDepth(data, columnInfo), zid);
 }

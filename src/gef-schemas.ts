@@ -36,18 +36,13 @@ export const COORDINATE_SYSTEMS = {
   },
   "31000": {
     epsg: "EPSG:28992",
-    proj4def:
-      "+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.417,50.3319,465.552,-0.398957,0.343988,-1.8774,4.0725 +units=m +no_defs",
     name: "Rijksdriehoekscoördinaten",
     nameEn: "Dutch National Grid",
     country: "Netherlands",
   },
   "31001": {
-    // The GEF spec's "UTM-3N": ED50, central meridian 3°E. Datum shift is
-    // EPSG:1311, the common one for the North Sea.
+    // The GEF spec's "UTM-3N": ED50, central meridian 3°E
     epsg: "EPSG:23031",
-    proj4def:
-      "+proj=utm +zone=31 +ellps=intl +towgs84=-89.5,-93.8,-123.1,0,0,-0.156,1.2 +units=m +no_defs",
     name: "ED50 / UTM zone 31N",
     nameEn: "ED50 / UTM zone 31N",
     country: "International",
@@ -55,16 +50,12 @@ export const COORDINATE_SYSTEMS = {
   "31002": {
     // The GEF spec's "UTM-9N": the 9 is the central meridian (9°E), not the zone
     epsg: "EPSG:23032",
-    proj4def:
-      "+proj=utm +zone=32 +ellps=intl +towgs84=-89.5,-93.8,-123.1,0,0,-0.156,1.2 +units=m +no_defs",
     name: "ED50 / UTM zone 32N",
     nameEn: "ED50 / UTM zone 32N",
     country: "International",
   },
   "32000": {
     epsg: "EPSG:31370",
-    proj4def:
-      "+proj=lcc +lat_0=90 +lon_0=4.36748666666667 +lat_1=51.1666672333333 +lat_2=49.8333339 +x_0=150000.013 +y_0=5400088.438 +ellps=intl +towgs84=-106.8686,52.2978,-103.7239,0.3366,-0.457,1.8422,-1.2747 +units=m +no_defs",
     name: "Belge 1972 / Belgian Lambert 72",
     nameEn: "Belgian Lambert 72",
     country: "Belgium",

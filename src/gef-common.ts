@@ -1,5 +1,4 @@
 import z from "zod";
-import { convertToWGS84, type WGS84Coords } from "./coordinates.js";
 import {
   checkSpecimenDepths,
   parseGefBoreData,
@@ -100,8 +99,6 @@ export function getTextValue(
 }
 
 export interface ProcessedLocation {
-  wgs84: WGS84Coords | null;
-  wgs84Error: string | null;
   coordinateSystem: {
     code: string;
     name: string;
@@ -491,27 +488,7 @@ export function processCommonFields(
   let location: ProcessedLocation | null = null;
   if (headers.XYID) {
     const { coordinateSystem } = headers.XYID;
-    let wgs84: WGS84Coords | null = null;
-    let wgs84Error: string | null = null;
-
-    if (coordinateSystem) {
-      const result = convertToWGS84({
-        coordinateSystem,
-        x: headers.XYID.x,
-        y: headers.XYID.y,
-      });
-      if (result.success) {
-        wgs84 = result.coords;
-      } else {
-        wgs84Error = result.error;
-      }
-    } else {
-      wgs84Error = "Unknown coordinate system - cannot convert to WGS84";
-    }
-
     location = {
-      wgs84,
-      wgs84Error,
       coordinateSystem: coordinateSystem
         ? {
             code: coordinateSystem,
@@ -651,30 +628,6 @@ export function buildColumnMap(
   }
 
   return columns;
-}
-
-interface MeasurementVar {
-  id: number;
-  value: number | undefined;
-  unit: string;
-}
-
-/**
- * Get a measurement variable object by ID from parsed headers
- */
-function getMeasurementVar(measurementVars: Array<MeasurementVar>, id: number) {
-  return measurementVars.find((v) => v.id === id);
-}
-
-/**
- * Get a measurement variable numeric value by ID from parsed headers
- */
-export function getMeasurementVarValue(
-  measurementVars: Array<MeasurementVar>,
-  id: number,
-): number | undefined {
-  const mv = getMeasurementVar(measurementVars, id);
-  return mv?.value;
 }
 
 /** The file type a report code names, or null when it names none we know */

@@ -30,7 +30,7 @@ Check these before you use the data.
 | `missingSpecimenDepth`    | BORE      | A sample has no top or bottom depth                            | The depth is `null`                                                 |
 | `zidWithoutHeight`        | all       | `#ZID` has no readable height                                  | `surfaceElevation` is `undefined`, and CPT rows have no `elevation` |
 | `unknownHeightSystem`     | all       | The height system in `#ZID` is not in the spec                 | `heightSystem` is `null`; the height is kept                        |
-| `unknownCoordinateSystem` | all       | The coordinate system in `#XYID` is not in the spec            | `wgs84` is `null`; the coordinates are kept                         |
+| `unknownCoordinateSystem` | all       | The coordinate system in `#XYID` is not in the spec            | `coordinateSystem` is `null`; the coordinates are kept              |
 | `invalidChild`            | CPT, BORE | A `#CHILD` line can't be read                                  | The line is left out of `children`                                  |
 
 ## Missing from the file

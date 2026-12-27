@@ -21,7 +21,7 @@ This parser handles the GEF format specification, coordinate transformations, an
 - Parse GEF-BORE (Borehole) files with soil layers and specimens
 - Automatic GEF type detection
 - Support for Dutch (BRO and VOTB from GEF-CPT-Report 1.1.3, and klasse 1) and [Belgian (DOV) extensions](https://www.milieuinfo.be/confluence/x/5PQlC)
-- Coordinate system conversion to WGS84
+- The coordinate and height system of a file, with their EPSG codes
 - Depth correction for inclinometer data
 - TypeScript support with type definitions
 
@@ -103,7 +103,6 @@ GEF files are often sloppy, so the parser reads what it can and lists what is wr
 
 - `parseGefFile(gefContent: string, filename: string): Promise<GefData>` — parse any GEF file (CPT/BORE/DISS), auto-detecting the type
 - `formatGefDate()` / `formatGefTime()` — format the dates and times in `headers`
-- `convertToWGS84()` (from `@bedrock-engineer/gef-parser/coordinates`) — coordinate conversion (also applied automatically during parsing)
 
 ### Result shape
 
@@ -138,15 +137,31 @@ Every variant additionally has:
 
 Besides the columns of the file, each row has:
 
-| Field               | Meaning                                                                          |
-| ------------------- | -------------------------------------------------------------------------------- |
-| `trueDepth`         | Depth in m below the fixed horizontal level (`#ZID`), corrected for inclination  |
-| `elevation`         | Height in m in the height system of `#ZID`: its height minus `trueDepth`         |
-| `preExcavatedDepth` | Depth in m that was excavated before the test, or 0                              |
-| `isVoid`            | Whether the row is in the excavated part; only when `preExcavatedDepth` is not 0 |
-| `comment`           | Text at the end of the row, if any                                               |
+| Field       | Meaning                                                                         |
+| ----------- | ------------------------------------------------------------------------------- |
+| `trueDepth` | Depth in m below the fixed horizontal level (`#ZID`), corrected for inclination |
+| `elevation` | Height in m in the height system of `#ZID`: its height minus `trueDepth`        |
+| `comment`   | Text at the end of the row, if any                                              |
 
 A void or unreadable value is `null`. A row without a length or depth has no `trueDepth` and `elevation`. [docs/spec.md](docs/spec.md#depth) says how the depth is calculated.
+
+If the top was excavated before the test, `processed.measurements.preExcavatedDepth` has the depth in m. The rows above it have no meaningful measurements.
+
+#### Coordinates
+
+The parser doesn't convert coordinates. With a library such as [proj4](https://github.com/proj4js/proj4js), use `location.coordinateSystem.epsg`:
+
+```typescript
+const { location } = gefData.processed;
+const epsg = location?.coordinateSystem?.epsg; // "EPSG:28992"
+if (location && epsg) {
+  // Define the system first with proj4.defs(), see https://epsg.io
+  const [lon, lat] = proj4(epsg, "EPSG:4326", [
+    location.originalX,
+    location.originalY,
+  ]);
+}
+```
 
 #### `processed`
 
@@ -155,7 +170,7 @@ A void or unreadable value is `null`. A row without a length or depth has no `tr
 | `testId`, `projectId`, `projectName` | all       | `projectId` is the whole `#PROJECTID`: "CPT, 3350433"                                           |
 | `company`                            | all       | `name`, `number` (such as a VAT number) and `countryCode` (a phone code: 31), or `null`         |
 | `startDate`, `startTime`, `fileDate` | all       | Text: "2024-01-15" and "14:30:00"                                                               |
-| `location`                           | all       | `wgs84` as `{ lat, lon }`, or `null` with a reason in `wgs84Error`; `originalX`, `originalY`    |
+| `location`                           | all       | `originalX`, `originalY` and `coordinateSystem`, with its `epsg` code                           |
 | `elevation`                          | all       | `surfaceElevation` in m, and its `heightSystem`                                                 |
 | `measurements`                       | all       | `#MEASUREMENTVAR` by name, each with `value`, `unit` and `metadata`                             |
 | `texts`                              | all       | `#MEASUREMENTTEXT` by name, each with `value`, `metadata`, and `decoded` if the value is a code |
