@@ -1,13 +1,10 @@
 import { z } from "zod";
-import {
-  BORE_LAYER_QUANTITY,
-  decodeBoreCode,
-  parseSoilCode,
-  type SoilCode,
-} from "./gef-bore-codes.js";
+import { BORE_LAYER_QUANTITY, type SoilCode } from "./gef-bore-codes.js";
+import { decodeBoreLayer, type BoreLayerDetails } from "./gef-bore-decode.js";
 import {
   boreMeasurementTextVariables,
   boreMeasurementVariables,
+  SPECIMEN_CODES,
   type SpecimenCode,
 } from "./gef-bore-spec.js";
 import type {
@@ -15,7 +12,13 @@ import type {
   ProcessedMeasurement,
   ProcessedText,
 } from "./gef-common.js";
-import { processCommonFields, type GEFHeadersMap } from "./gef-common.js";
+import {
+  getTextValue,
+  selectTexts,
+  processCommonFields,
+  splitRecords,
+  type GEFHeadersMap,
+} from "./gef-common.js";
 import {
   getMeasurementTextKey,
   getMeasurementVarKey,
@@ -55,22 +58,16 @@ function findBoreMeasurementTextVariable(id: number) {
 /**
  * Decode a standardized code for a BORE measurement text variable
  */
-function decodeBoreMeasurementText(id: number, text: string): string {
-  const variable = findBoreMeasurementTextVariable(id);
-
-  if (!variable?.standardizedCodes) {
-    return text;
-  }
-
-  const code = variable.standardizedCodes.find(
-    (c) => c.code.toLowerCase() === text.trim().toLowerCase(),
-  );
-
-  if (code) {
-    return `${code.description} (${code.code})`;
-  }
-
-  return text;
+function decodeBoreMeasurementText(
+  text: MeasurementText,
+): Pick<ProcessedText, "value" | "decoded"> {
+  const codes = findBoreMeasurementTextVariable(text.id)?.standardizedCodes;
+  const value = getTextValue(text, codes);
+  const code = codes?.find((c) => c.code.toLowerCase() === value.toLowerCase());
+  return {
+    value,
+    decoded: code ? `${code.description} (${code.code})` : undefined,
+  };
 }
 
 // =============================================================================
@@ -91,8 +88,13 @@ export function processBoreMetadata(
     ...common,
     fileType: "BORE",
     specimens: parseGefBoreSpecimens(headers),
+    children: headers.CHILD ?? [],
     measurements: processBoreMeasurementVar(headers.MEASUREMENTVAR),
     texts: processBoreMeasurementText(headers.MEASUREMENTTEXT),
+    userDefined: selectTexts(
+      headers.MEASUREMENTTEXT,
+      (id) => !(id in boreMeasurementTextVariables),
+    ),
   };
 }
 
@@ -153,10 +155,10 @@ function processBoreMeasurementText(
       );
 
       if (measurementVarKey) {
-        const decoded = decodeBoreMeasurementText(mt.id, mt.text);
+        const { value, decoded } = decodeBoreMeasurementText(mt);
         texts[measurementVarKey] = {
-          value: mt.text,
-          decoded: decoded !== mt.text ? decoded : undefined,
+          value,
+          decoded,
           metadata: {
             id: mt.id,
             category: textInfo.category,
@@ -185,8 +187,14 @@ export interface BoreLayer {
    * driller's remark, which stays in `description`.
    */
   soilText: string;
+  /** The codes of the layer by the characteristic they describe */
+  details: BoreLayerDetails;
   description?: string;
   // Numeric properties (may be null/void)
+  /**
+   * As in the file. #COLUMNINFO says mm, but files are known to give µm: 270
+   * can only be µm, as sand is 0.063-2 mm.
+   */
   sandMedian?: number | null;
   gravelMedian?: number | null;
   clayPercent?: number | null;
@@ -194,26 +202,15 @@ export interface BoreLayer {
   sandPercent?: number | null;
   gravelPercent?: number | null;
   organicPercent?: number | null;
+  /** Columns that are not in the spec, which a file may add */
+  userDefined: Array<UserDefinedValue>;
 }
 
-/**
- * Turn a layer's raw code strings into structure: the NEN 5104 decomposition of
- * `soilCode` (`soil`) and a decoded Dutch description of the whole layer
- * (`soilText`). `additionalCodes` should already have the free-text driller's
- * remark removed, so `soilText` decodes only recognised codes; unknown codes are
- * kept verbatim by `decodeBoreCode`. Never throws.
- */
-function hydrateSoil(
-  soilCode: string,
-  additionalCodes: Array<string>,
-): { soil: SoilCode; soilText: string } {
-  const soil = parseSoilCode(soilCode);
-  // Decode the layer as one code string, so only the leading token sits in
-  // the grondsoort position and every following code decodes as a qualifier.
-  const soilText = decodeBoreCode(
-    [soilCode, ...additionalCodes].filter((code) => code.length > 0).join(" "),
-  );
-  return { soil, soilText };
+export interface UserDefinedValue {
+  name: string;
+  unit: string;
+  quantityNumber: number;
+  value: number | null;
 }
 
 /**
@@ -235,8 +232,9 @@ export function formatSpecimenCode(
 // Specimen data structure for bore files
 export interface BoreSpecimen {
   specimenNumber: number; // k (1-200)
-  depthTop: number;
-  depthBottom: number;
+  /** null when the file does not give it */
+  depthTop: number | null;
+  depthBottom: number | null;
   // Numerical properties from SPECIMENVAR
   diameterMonster?: number | null;
   diameterMonstersteekapparaat?: number | null;
@@ -269,6 +267,14 @@ function getSpecimenVarId(
   return specimenVarOffsets[property] + propertiesPerSpecimen * k;
 }
 
+// The spec has ids for this many
+const MAX_SPECIMENS = 200;
+
+/** The specimen that a SPECIMENVAR or SPECIMENTEXT id is about; 0 if none */
+function getSpecimenNumber(id: number): number {
+  return Math.max(0, Math.floor((id - 4) / propertiesPerSpecimen));
+}
+
 // N + Offsets for SPECIMENTEXT IDs
 const specimentTextOffsets = {
   monstercode: 4,
@@ -292,8 +298,11 @@ function getSpecimenTextId(
 export function parseGefBoreData(
   dataString: string,
   headersMap: GEFHeadersMap,
+  firstLine = 1,
 ): {
   layers: Array<BoreLayer>;
+  /** Records in the data block, including any left out of `layers` */
+  recordCount: number;
   headers: GefBoreHeaders;
   warnings: Array<GefWarning>;
 } {
@@ -302,22 +311,7 @@ export function parseGefBoreData(
   const columnInfo = headers.COLUMNINFO ?? [];
   const warnings: Array<GefWarning> = [];
 
-  // Per GEF spec: default record separator is CR/LF
-  // Handle both \r\n (CR/LF) and \n (LF) for cross-platform compatibility
-  const recordSeparator = headers.RECORDSEPARATOR ?? /\r?\n/;
-  const records = dataString
-    .split(recordSeparator)
-    .map((r) => r.trim())
-    .filter((r) => r.length > 0);
-
-  // Track line numbers for better error messages
-  const recordLineNumbers: Array<number> = [];
-  let currentLine = 1;
-  for (const record of records) {
-    recordLineNumbers.push(currentLine);
-    // Count newlines in this record to track line progression
-    currentLine += (record.match(/\n/g) ?? []).length + 1;
-  }
+  const records = splitRecords(dataString, headers.RECORDSEPARATOR, firstLine);
 
   const voidValuesMap = new Map(
     headers.COLUMNVOID?.map(({ columnNumber, voidValue }) => [
@@ -327,14 +321,16 @@ export function parseGefBoreData(
   );
 
   const layers: Array<BoreLayer> = records.map((record, recordIndex) => {
-    const lineNumber = recordLineNumbers[recordIndex] ?? 0;
-    const parts = record
-      .split(columnSeparator)
-      .map((p) => p.trim())
-      .filter((p) => p !== "");
+    const { text, line } = record;
+    const parts = text.split(columnSeparator).map((p) => p.trim());
 
     // Parse numeric columns (first N columns based on COLUMNINFO) with Zod validation
     const columnValues = parts.slice(0, columnInfo.length).map((val, index) => {
+      // An empty field is a missing value
+      if (val === "") {
+        return null;
+      }
+
       // Try to parse as number using Zod
       const result = z.coerce.number().safeParse(val);
 
@@ -343,7 +339,7 @@ export function parseGefBoreData(
         const colName = columnInfo[index]?.name ?? `column ${index + 1}`;
         warnings.push({
           type: "invalidNumber",
-          line: lineNumber,
+          line,
           record: recordIndex + 1,
           column: colName,
           rawValue: val,
@@ -363,8 +359,8 @@ export function parseGefBoreData(
     // Parse text columns (remaining parts, strip quotes)
     const textParts = parts
       .slice(columnInfo.length)
-      .map((t) => t.replace(/^'|'$/g, "").trim())
-      .filter((t) => t.length > 0);
+      .filter((t) => t !== "")
+      .map((t) => t.replace(/^'|'$/g, "").trim());
 
     // Helper to find column value by quantity number
     const getValueByQuantity = (quantityNumber: number): number | null => {
@@ -386,28 +382,30 @@ export function parseGefBoreData(
         c.name.toLowerCase().includes("onderkant"),
     );
 
-    // Default to columns 0 and 1 if not found
-    const depthTop = columnValues[depthTopIdx >= 0 ? depthTopIdx : 0] ?? 0;
-    const depthBottom =
-      columnValues[depthBottomIdx >= 0 ? depthBottomIdx : 1] ?? 0;
+    // Default to columns 0 and 1 if not found. A layer without a depth is left
+    // out below, with a warning.
+    const topIndex = depthTopIdx >= 0 ? depthTopIdx : 0;
+    const bottomIndex = depthBottomIdx >= 0 ? depthBottomIdx : 1;
+    const depthTop = columnValues[topIndex] ?? Number.NaN;
+    const depthBottom = columnValues[bottomIndex] ?? Number.NaN;
 
-    // First text part is the main soil code
-    const soilCode = textParts[0] ?? "";
-    const additionalCodes = textParts.slice(1);
+    const specQuantities = new Set<number>(Object.values(BORE_LAYER_QUANTITY));
+    const userDefined = columnInfo
+      .map(({ name, unit, quantityNumber }, index) => ({
+        name,
+        unit,
+        quantityNumber,
+        value: columnValues[index] ?? null,
+      }))
+      .filter(
+        ({ quantityNumber }, index) =>
+          !specQuantities.has(quantityNumber) &&
+          index !== topIndex &&
+          index !== bottomIndex,
+      );
 
-    // Check if last additional code is a description (not a standard code)
-    let description: string | undefined;
-    if (additionalCodes.length > 0) {
-      const lastCode = additionalCodes[additionalCodes.length - 1];
-      // If it contains spaces or is longer than typical codes, treat as description
-      if (lastCode && (lastCode.includes(" ") || lastCode.length > 10)) {
-        description = additionalCodes.pop();
-      }
-    }
-
-    // Hydrate soil structure + decoded text from the remaining coded tokens
-    // (free-text remark already popped into `description`).
-    const { soil, soilText } = hydrateSoil(soilCode, additionalCodes);
+    const { soilCode, additionalCodes, soil, soilText, details, remark } =
+      decodeBoreLayer(textParts);
 
     return {
       depthTop,
@@ -416,7 +414,8 @@ export function parseGefBoreData(
       additionalCodes,
       soil,
       soilText,
-      description,
+      details,
+      description: remark,
       // Optional layer characteristics - use quantity numbers from Table 2.18
       clayPercent: getValueByQuantity(BORE_LAYER_QUANTITY.CLAY_PERCENT),
       siltPercent: getValueByQuantity(BORE_LAYER_QUANTITY.SILT_PERCENT),
@@ -425,17 +424,18 @@ export function parseGefBoreData(
       organicPercent: getValueByQuantity(BORE_LAYER_QUANTITY.ORGANIC_PERCENT),
       sandMedian: getValueByQuantity(BORE_LAYER_QUANTITY.SAND_MEDIAN),
       gravelMedian: getValueByQuantity(BORE_LAYER_QUANTITY.GRAVEL_MEDIAN),
+      userDefined,
     };
   });
 
   const validLayers = layers.filter((layer, index) => {
-    const lineNumber = recordLineNumbers[index] ?? 0;
+    const line = records[index]?.line ?? firstLine;
 
-    // Check for NaN in depth values
+    // Check for missing or unreadable depths
     if (Number.isNaN(layer.depthTop) || Number.isNaN(layer.depthBottom)) {
       warnings.push({
         type: "invalidDepth",
-        line: lineNumber,
+        line,
         record: index + 1,
         depthTop: layer.depthTop,
         depthBottom: layer.depthBottom,
@@ -447,7 +447,7 @@ export function parseGefBoreData(
     if (layer.depthBottom < layer.depthTop) {
       warnings.push({
         type: "invertedDepth",
-        line: lineNumber,
+        line,
         record: index + 1,
         depthTop: layer.depthTop,
         depthBottom: layer.depthBottom,
@@ -458,7 +458,34 @@ export function parseGefBoreData(
     return true;
   });
 
-  return { layers: validLayers, headers, warnings };
+  return {
+    layers: validLayers,
+    recordCount: records.length,
+    headers,
+    warnings,
+  };
+}
+
+/** Warn about each specimen without a top or bottom depth */
+export function checkSpecimenDepths(
+  filename: string,
+  specimens: Array<BoreSpecimen>,
+): Array<GefWarning> {
+  return specimens.flatMap((specimen) => {
+    const missing = (["depthTop", "depthBottom"] as const).filter(
+      (key) => specimen[key] === null,
+    );
+    return missing.length > 0
+      ? [
+          {
+            type: "missingSpecimenDepth" as const,
+            filename,
+            specimenNumber: specimen.specimenNumber,
+            missing,
+          },
+        ]
+      : [];
+  });
 }
 
 export function parseGefBoreSpecimens(
@@ -467,14 +494,20 @@ export function parseGefBoreSpecimens(
   const specimenVars = headers.SPECIMENVAR ?? [];
   const specimenTexts = headers.SPECIMENTEXT ?? [];
 
-  // Get number of specimens from SPECIMENVAR id=1
-  const countVar = specimenVars.find((v) => v.id === 1);
-  const specimenCount =
-    countVar?.value !== undefined ? Math.floor(countVar.value) : 0;
-
-  if (specimenCount === 0) {
-    return [];
-  }
+  // SPECIMENVAR id 1 declares the number of specimens, but it can be missing or
+  // too low, so those with a value of their own are listed as well
+  const declared = specimenVars.find((v) => v.id === 1)?.value ?? 0;
+  const withValue = new Set(
+    [...specimenVars, ...specimenTexts]
+      .filter(
+        ({ value }) => value !== undefined && !["", "-"].includes(`${value}`),
+      )
+      .map(({ id }) => getSpecimenNumber(id)),
+  );
+  const specimenNumbers = Array.from(
+    { length: MAX_SPECIMENS },
+    (_, index) => index + 1,
+  ).filter((k) => k <= declared || withValue.has(k));
 
   const varMap = new Map<number, SpecimenVar>();
   for (const v of specimenVars) {
@@ -489,12 +522,17 @@ export function parseGefBoreSpecimens(
   // SPECIMENTEXT ids 1-5 are reserved for general remarks (apply to all specimens)
   const remarks = Array.from(
     { length: 5 },
-    (_, i) => textMap.get(i + 1)?.text,
+    (_, i) => textMap.get(i + 1)?.value,
   ).filter((d): d is string => Boolean(d));
+
+  const codeOf = (
+    text: SpecimenText | undefined,
+    codes: ReadonlyArray<SpecimenCode>,
+  ) => (text ? getTextValue(text, codes) : undefined);
 
   const specimens: Array<BoreSpecimen> = [];
 
-  for (let k = 1; k <= specimenCount; k++) {
+  for (const k of specimenNumbers) {
     const depthTopVar = varMap.get(getSpecimenVarId(k, "depthTop"));
     const depthBottomVar = varMap.get(getSpecimenVarId(k, "depthBottom"));
     const diameterMonsterVar = varMap.get(
@@ -518,17 +556,20 @@ export function parseGefBoreSpecimens(
 
     const specimen: BoreSpecimen = {
       specimenNumber: k,
-      depthTop: depthTopVar?.value ?? 0,
-      depthBottom: depthBottomVar?.value ?? 0,
+      depthTop: depthTopVar?.value ?? null,
+      depthBottom: depthBottomVar?.value ?? null,
       diameterMonster: diameterMonsterVar?.value ?? null,
       diameterMonstersteekapparaat: diameterApparaatVar?.value ?? null,
-      monstercode: monstercodeText?.text,
-      monsterdatum: monsterdatumText?.text,
-      monstertijd: monstertijdText?.text,
-      geroerdOngeroerd: geroerdText?.text,
-      monstersteekapparaat: monstersteekapparaatText?.text,
-      dikDunwandig: dikDunwandigText?.text,
-      monstermethode: monstermethodeText?.text,
+      monstercode: monstercodeText?.value,
+      monsterdatum: monsterdatumText?.value,
+      monstertijd: monstertijdText?.value,
+      geroerdOngeroerd: codeOf(geroerdText, SPECIMEN_CODES.geroerd),
+      monstersteekapparaat: codeOf(
+        monstersteekapparaatText,
+        SPECIMEN_CODES.monstersteekapparaat,
+      ),
+      dikDunwandig: codeOf(dikDunwandigText, SPECIMEN_CODES.dikDunwandig),
+      monstermethode: codeOf(monstermethodeText, SPECIMEN_CODES.monstermethode),
       // General remarks (SPECIMENTEXT 1-5) included in all specimens
       remarks: remarks.length > 0 ? remarks : undefined,
     };

@@ -1,15 +1,21 @@
 import { addComputedDepthColumns, type CptRow } from "./depth-correction.js";
 import {
   buildColumnMap,
+  checkColumnMinMax,
   checkDuplicateQuantities,
+  getTextValue,
+  selectTexts,
+  hasColumnText,
   parseGefRecords,
   processCommonFields,
 } from "./gef-common.js";
 import type {
+  ProcessedItemMetadata,
   ProcessedMeasurement,
   ProcessedText,
   GEFHeadersMap,
   ProcessedCptMetadata,
+  ProcessedCptTexts,
 } from "./gef-common.js";
 import {
   cptColumnQuantities,
@@ -23,21 +29,23 @@ import {
   klasse1MeasurementVariables,
   votbMeasurementTextVariables,
   votbMeasurementVariables,
+  type CptItemSpec,
 } from "./gef-cpt-spec.js";
-import {
-  getMeasurementTextKey,
-  getMeasurementVarKey,
-} from "./gef-measurement-mappings.js";
+import { descriptionToKey } from "./gef-measurement-mappings.js";
 import { parseGefCptHeaders } from "./gef-schemas.js";
-import type { SpecimenVar, ColumnInfo, GefCptHeaders } from "./gef-schemas.js";
+import type {
+  SpecimenVar,
+  ColumnInfo,
+  GefCptHeaders,
+  MeasurementText,
+  MeasurementVar,
+} from "./gef-schemas.js";
 import type { GefWarning } from "./gef-warnings.js";
-import {
-  describeSoilCode,
-  parseSoilDescription,
-  type SoilCode,
-} from "./gef-bore-codes.js";
+import { parseSoilDescription, type SoilCode } from "./gef-bore-codes.js";
+import { describeSoilCode } from "./gef-bore-decode.js";
 
-export type GefExtension = "standard" | "bro" | "belgian" | "klasse1" | "votb";
+/** "dutch" is BRO, VOTB and klasse 1, which can be in one file */
+export type GefExtension = "standard" | "dutch" | "belgian";
 
 // Pre-excavation layer for CPT files
 // Describes soil that was removed before cone penetration testing
@@ -77,100 +85,10 @@ export function processCptMetadata(
 ): ProcessedCptMetadata {
   const common = processCommonFields(filename, "CPT", headers);
 
-  // Detect if this is a Belgian (DOV) or Dutch (BRO/VOTB) extension
   const extension = detectGefExtension(
     headers.MEASUREMENTTEXT?.map((mt) => mt.id),
     headers.MEASUREMENTVAR?.map((mv) => mv.id),
   );
-
-  const measurementVarMetadata =
-    getCptMeasurementVariablesForExtension(extension);
-
-  const measurementTextMetadata =
-    getCptMeasurementTextVariablesForExtension(extension);
-
-  // Process all MEASUREMENTVAR values into human-readable format with metadata
-  const measurements: Record<string, ProcessedMeasurement> = {};
-  if (headers.MEASUREMENTVAR) {
-    for (const mv of headers.MEASUREMENTVAR) {
-      const varInfo =
-        measurementVarMetadata[mv.id as keyof typeof measurementVarMetadata];
-
-      // `as` assertion gives false security here
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      if (!varInfo) {
-        continue;
-      }
-
-      // Skip if value is undefined (missing value indicated by "-" in GEF file)
-      if (mv.value === undefined) {
-        continue;
-      }
-
-      const key = getMeasurementVarKey(mv.id, measurementVarMetadata);
-
-      if (key) {
-        measurements[key] = {
-          value: mv.value,
-          unit: mv.unit,
-          metadata: {
-            id: mv.id,
-            category: varInfo.category,
-            description: varInfo.description,
-            descriptionNl:
-              "descriptionNl" in varInfo
-                ? (varInfo as { descriptionNl?: string }).descriptionNl
-                : undefined,
-            required:
-              "required" in varInfo
-                ? (varInfo as { required?: boolean }).required
-                : undefined,
-          },
-        };
-      }
-    }
-  }
-
-  // Process all MEASUREMENTTEXT values into human-readable format with metadata
-  const texts: Record<string, ProcessedText> = {};
-  if (headers.MEASUREMENTTEXT) {
-    for (const mt of headers.MEASUREMENTTEXT) {
-      const textInfo =
-        measurementTextMetadata[mt.id as keyof typeof measurementTextMetadata];
-
-      // `as` assertion gives false security here
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      if (!textInfo) {
-        continue;
-      }
-
-      const measurementTextKey = getMeasurementTextKey(
-        mt.id,
-        measurementTextMetadata,
-      );
-      if (measurementTextKey) {
-        const decoded = decodeMeasurementText(mt.id, mt.text, extension);
-
-        texts[measurementTextKey] = {
-          value: mt.text,
-          decoded: decoded !== mt.text ? decoded : undefined,
-          metadata: {
-            id: mt.id,
-            category: textInfo.category,
-            description: textInfo.description,
-            descriptionNl:
-              "descriptionNl" in textInfo
-                ? (textInfo as { descriptionNl?: string }).descriptionNl
-                : undefined,
-            required:
-              "required" in textInfo
-                ? (textInfo as { required?: boolean }).required
-                : undefined,
-          },
-        };
-      }
-    }
-  }
 
   return {
     ...common,
@@ -179,8 +97,72 @@ export function processCptMetadata(
     columns: buildColumnMap(columnInfo, cptColumnQuantities),
     preExcavationLayers: parsePreExcavationLayers(headers),
     children: headers.CHILD ?? [],
-    measurements,
+    measurements: processCptMeasurements(headers.MEASUREMENTVAR, extension),
+    ...processCptTexts(headers.MEASUREMENTTEXT, extension),
+  };
+}
+
+const REMARK_IDS = [22, 23];
+const COLUMN_FORMULA_IDS = [30, 31, 32, 33, 34, 35];
+
+/** Everything the spec tables tell about an item, for `metadata` */
+function toItemMetadata(id: number, spec: CptItemSpec): ProcessedItemMetadata {
+  return {
+    id,
+    category: spec.category,
+    description: spec.description,
+    descriptionNl: spec.descriptionNl,
+    required: spec.required,
+  };
+}
+
+/** Process the #MEASUREMENTVAR values of a CPT or dissipation test */
+export function processCptMeasurements(
+  measurementVars: Array<MeasurementVar> = [],
+  extension: GefExtension = "standard",
+): Record<string, ProcessedMeasurement> {
+  const measurements: Record<string, ProcessedMeasurement> = {};
+  for (const { id, value, unit } of measurementVars) {
+    const spec = VARIABLES[extension][id];
+    // A missing value ("-" in the file) is undefined
+    if (spec && value !== undefined) {
+      measurements[descriptionToKey(spec.description)] = {
+        value,
+        unit,
+        metadata: toItemMetadata(id, spec),
+      };
+    }
+  }
+  return measurements;
+}
+
+/** Process the #MEASUREMENTTEXT values of a CPT or dissipation test */
+export function processCptTexts(
+  measurementTexts: Array<MeasurementText> = [],
+  extension: GefExtension = "standard",
+): ProcessedCptTexts {
+  const specs = TEXTS[extension];
+  const listIds = new Set([...REMARK_IDS, ...COLUMN_FORMULA_IDS]);
+  const texts: Record<string, ProcessedText> = {};
+  for (const text of measurementTexts) {
+    const spec = specs[text.id];
+    if (spec && !listIds.has(text.id)) {
+      texts[descriptionToKey(spec.description)] = {
+        ...decodeMeasurementText(text, spec),
+        metadata: toItemMetadata(text.id, spec),
+      };
+    }
+  }
+
+  return {
     texts,
+    remarks: selectTexts(measurementTexts, (id) => REMARK_IDS.includes(id)).map(
+      ({ value }) => value,
+    ),
+    columnFormulas: selectTexts(measurementTexts, (id) =>
+      COLUMN_FORMULA_IDS.includes(id),
+    ),
+    userDefined: selectTexts(measurementTexts, (id) => !(id in specs)),
   };
 }
 
@@ -228,37 +210,58 @@ export function parsePreExcavationLayers(
 export type Unit =
   "m" | "MPa" | "%" | "degrees" | "kN/m³" | "S/m" | "nT" | "°C" | "s" | "-";
 
+type SpecTable = Readonly<Record<number, CptItemSpec>>;
+
+const DUTCH_TEXTS: SpecTable = {
+  ...broMeasurementTextVariables,
+  ...klasse1MeasurementTextVariables,
+  ...votbMeasurementTextVariables,
+};
+const DUTCH_VARIABLES: SpecTable = {
+  ...broMeasurementVariables,
+  ...klasse1MeasurementVariables,
+  ...votbMeasurementVariables,
+};
+
+const TEXTS: Record<GefExtension, SpecTable> = {
+  standard: cptMeasurementTextVariables,
+  dutch: { ...cptMeasurementTextVariables, ...DUTCH_TEXTS },
+  belgian: {
+    ...cptMeasurementTextVariables,
+    ...belgianMeasurementTextVariables,
+  },
+};
+const VARIABLES: Record<GefExtension, SpecTable> = {
+  standard: cptMeasurementVariables,
+  dutch: { ...cptMeasurementVariables, ...DUTCH_VARIABLES },
+  belgian: { ...cptMeasurementVariables, ...belgianMeasurementVariables },
+};
+
 /**
- * Detect which GEF extension is used based on file headers
+ * Detect whether a CPT file has Dutch or Belgian fields.
+ *
+ * Goes by the ids in the file, not the declared version: BRO fields belong to
+ * GEF-CPT-Report 1.1.3, but plenty of files with BRO fields declare 1.1.2.
+ *
+ * A file has Dutch (BRO, VOTB, klasse 1) or Belgian (DOV) fields, never both.
+ * So although #MEASUREMENTVAR 130 is in the tables of both, any other Dutch
+ * field settles that it is the Dutch one.
  */
 export function detectGefExtension(
-  measurementTextIds?: Array<number>,
-  measurementVarIds?: Array<number>,
+  measurementTextIds: Array<number> = [],
+  measurementVarIds: Array<number> = [],
 ): GefExtension {
-  const textIds = measurementTextIds ?? [];
-  const varIds = measurementVarIds ?? [];
-
-  // Dutch BRO fields (101-128) or VOTB fields (1100+)
-  const hasDutchTextIds = textIds.some(
-    (id) => (id >= 101 && id <= 128) || id >= 1100,
-  );
-  const hasDutchVarIds = varIds.some(
-    (id) => (id >= 101 && id <= 130) || id >= 1100,
-  );
-  if (hasDutchTextIds || hasDutchVarIds) {
-    return "bro";
+  if (
+    measurementTextIds.some((id) => id in DUTCH_TEXTS) ||
+    measurementVarIds.some((id) => id in DUTCH_VARIABLES && id !== 130)
+  ) {
+    return "dutch";
   }
 
-  // Belgian DOV fields: MEASUREMENTTEXT (135-144), MEASUREMENTVAR (130-354)
-  const hasBelgianTextIds = textIds.some((id) => id >= 135 && id <= 144);
-  const hasBelgianVarIds = varIds.some(
-    (id) => (id >= 130 && id <= 158) || (id >= 200 && id <= 354),
-  );
-  if (hasBelgianTextIds || hasBelgianVarIds) {
-    return "belgian";
-  }
-
-  return "standard";
+  const isBelgian =
+    measurementTextIds.some((id) => id in belgianMeasurementTextVariables) ||
+    measurementVarIds.some((id) => id in belgianMeasurementVariables);
+  return isBelgian ? "belgian" : "standard";
 }
 
 const CPT_QUANTITY = {
@@ -269,70 +272,13 @@ const CPT_QUANTITY = {
 } as const;
 
 /**
- * Get CPT measurement text variables for a given extension
- */
-function getCptMeasurementTextVariablesForExtension(extension: GefExtension) {
-  if (extension === "bro") {
-    return { ...cptMeasurementTextVariables, ...broMeasurementTextVariables };
-  }
-  if (extension === "klasse1") {
-    return {
-      ...cptMeasurementTextVariables,
-      ...klasse1MeasurementTextVariables,
-    };
-  }
-  if (extension === "votb") {
-    return { ...cptMeasurementTextVariables, ...votbMeasurementTextVariables };
-  }
-  if (extension === "belgian") {
-    return {
-      ...cptMeasurementTextVariables,
-      ...belgianMeasurementTextVariables,
-    };
-  }
-
-  return cptMeasurementTextVariables;
-}
-
-/**
- * Get CPT measurement variables for a given extension
- */
-function getCptMeasurementVariablesForExtension(extension: GefExtension) {
-  if (extension === "bro") {
-    return { ...cptMeasurementVariables, ...broMeasurementVariables };
-  }
-  if (extension === "klasse1") {
-    return { ...cptMeasurementVariables, ...klasse1MeasurementVariables };
-  }
-  if (extension === "votb") {
-    return { ...cptMeasurementVariables, ...votbMeasurementVariables };
-  }
-  if (extension === "belgian") {
-    return { ...cptMeasurementVariables, ...belgianMeasurementVariables };
-  }
-
-  return cptMeasurementVariables;
-}
-
-/**
- * Find a CPT measurement text variable by ID, considering the extension
- */
-function findCptMeasurementTextVariable(id: number, extension: GefExtension) {
-  const variables = getCptMeasurementTextVariablesForExtension(extension);
-  return variables[id as keyof typeof variables];
-}
-
-/**
  * Find a CPT measurement variable by ID, considering the extension
  */
 export function findCptMeasurementVariable(
   id: number,
   extension: GefExtension,
-) {
-  const variables = getCptMeasurementVariablesForExtension(extension);
-  // Indexing by an arbitrary id can miss; the lookup is genuinely optional.
-  return variables[id as keyof typeof variables] as
-    (typeof variables)[keyof typeof variables] | undefined;
+): CptItemSpec | undefined {
+  return VARIABLES[extension][id];
 }
 
 /**
@@ -340,41 +286,29 @@ export function findCptMeasurementVariable(
  * Returns formatted string like "Measured, surveying (MMET)" or the original text if no match
  */
 function decodeMeasurementText(
-  id: number,
-  text: string,
-  extension: GefExtension = "standard",
-): string {
-  const variable = findCptMeasurementTextVariable(id, extension);
-  // as assertion gives false security here
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (!variable || !("standardizedCodes" in variable)) {
-    return text;
-  }
-
-  const standardizedCodes = variable.standardizedCodes;
-
-  const code = standardizedCodes.find(
-    (c: { code: string; description: string }) =>
-      c.code === text.trim().toUpperCase(),
-  );
-  if (code) {
-    return `${code.description} (${code.code})`;
-  }
-
-  return text;
+  text: MeasurementText,
+  { standardizedCodes }: CptItemSpec,
+): Pick<ProcessedText, "value" | "decoded"> {
+  const value = getTextValue(text, standardizedCodes);
+  const code = standardizedCodes?.find((c) => c.code === value.toUpperCase());
+  return {
+    value,
+    decoded: code ? `${code.description} (${code.code})` : undefined,
+  };
 }
 
-export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {
+export function parseGefCptData(
+  dataString: string,
+  headersMap: GEFHeadersMap,
+  firstLine = 1,
+) {
   const headers = parseGefCptHeaders(headersMap);
 
   const columnSeparator = headers.COLUMNSEPARATOR ?? /\s+/;
-  // Per GEF spec: default record separator is CR/LF
-  // Handle both \r\n (CR/LF) and \n (LF) for cross-platform compatibility
-  const recordSeparator = headers.RECORDSEPARATOR ?? /\r?\n/;
   const columnInfo = headers.COLUMNINFO ?? [];
 
   // Check if text column is allowed in data block (per GEF spec)
-  const hasTextColumn = headers.COLUMNTEXT?.[0] !== undefined;
+  const hasTextColumn = hasColumnText(headers.COLUMNTEXT);
 
   // Create void values map from parsed COLUMNVOID
   const voidValuesMap = new Map(
@@ -413,7 +347,8 @@ export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {
 
   const { rows: normalizedRows, warnings } = parseGefRecords(dataString, {
     columnSeparator,
-    recordSeparator,
+    recordSeparator: headers.RECORDSEPARATOR,
+    firstLine,
     columnInfo,
     voidValues: voidValuesMap,
     hasTextColumn,
@@ -425,7 +360,6 @@ export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {
     normalizedRows as Array<Record<string, number>>,
     columnInfo,
     headers.ZID,
-    headers.MEASUREMENTVAR,
   );
 
   return {
@@ -482,49 +416,6 @@ export function generateCptWarnings(
     ...checkColumnMinMax(headers.COLUMNMINMAX, data, columnInfo, filename),
   );
 
-  return warnings;
-}
-
-// Validate COLUMNMINMAX bounds if present
-function checkColumnMinMax(
-  columnMinMax: GefCptHeaders["COLUMNMINMAX"],
-  data: Array<CptRow> | undefined,
-  columnInfo: Array<ColumnInfo>,
-  filename: string,
-): Array<GefWarning> {
-  const warnings: Array<GefWarning> = [];
-  if (columnMinMax && data && data.length > 0) {
-    for (const { columnNumber, min, max } of columnMinMax) {
-      const colInfo = columnInfo.find((c) => c.colNum === columnNumber);
-      if (!colInfo) {
-        continue;
-      }
-
-      const values = data
-        .map((row) => row[colInfo.name])
-        .filter((v): v is number => v !== undefined);
-
-      if (values.length === 0) {
-        continue;
-      }
-
-      const actualMin = Math.min(...values);
-      const actualMax = Math.max(...values);
-
-      if (actualMin < min || actualMax > max) {
-        warnings.push({
-          type: "columnMinMaxExceeded",
-          filename,
-          columnNumber,
-          columnName: colInfo.name,
-          actualMin,
-          actualMax,
-          declaredMin: min,
-          declaredMax: max,
-        });
-      }
-    }
-  }
   return warnings;
 }
 

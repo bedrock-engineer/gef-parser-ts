@@ -422,6 +422,18 @@ export const cptColumnQuantities: Record<number, CptColumnQuantity> = {
     symbol: "Qt",
   },
 
+  // Used by files from the BRO, not in the GEF-CPT-Report spec itself
+  39: {
+    name: "Temperature",
+    nameNl: "Temperatuur",
+    unit: "°C",
+    description: "Temperature",
+    descriptionNl: "Temperatuur",
+    required: false,
+    category: "measurement_info",
+    symbol: "T",
+  },
+
   129: {
     name: "Temperatuur",
     nameNl: "Temperatuur",
@@ -433,6 +445,32 @@ export const cptColumnQuantities: Record<number, CptColumnQuantity> = {
     symbol: "T",
   },
 };
+
+/** Column quantities of a GEF-DISS-Report: those of a CPT, except number 21 */
+export const dissColumnQuantities: Record<number, CptColumnQuantity> = {
+  ...cptColumnQuantities,
+  21: {
+    name: "Time since start of dissipation test",
+    nameNl: "Tijd sinds begin van dissipatietest",
+    unit: "s",
+    description: "Time since the beginning of the dissipation test",
+    descriptionNl: "Tijd sinds het begin van de dissipatietest",
+    required: true,
+    category: "measurement_info",
+    symbol: "t",
+  },
+};
+/** What a #MEASUREMENTVAR or #MEASUREMENTTEXT number of a CPT means */
+export interface CptItemSpec {
+  description: string;
+  descriptionNl?: string;
+  category: string;
+  required?: boolean;
+  unit?: string | null;
+  options?: ReadonlyArray<{ value: number; meaning: string }>;
+  standardizedCodes?: ReadonlyArray<{ code: string; description: string }>;
+}
+
 export const cptMeasurementVariables = {
   1: {
     defaultValue: 1000,
@@ -799,6 +837,8 @@ export const cptMeasurementVariables = {
     dataType: "float",
   },
 };
+// The numbers that GEF-CPT-Report reserves "for future use" (12-19, 24-29 and
+// 36-40) are left out: they have no meaning except the one a file gives them.
 export const cptMeasurementTextVariables = {
   1: {
     description: "Client",
@@ -882,62 +922,6 @@ export const cptMeasurementTextVariables = {
     example: "Heavy rain during test, vibrations from nearby construction",
   },
 
-  12: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  13: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  14: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  15: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  16: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  17: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  18: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  19: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
   20: {
     description: "Correction method for zero drift",
     descriptionNl: "Correctiemethode voor nuldrift",
@@ -964,48 +948,6 @@ export const cptMeasurementTextVariables = {
     descriptionNl: "Opmerkingen",
     category: "general",
     example: "Groundwater encountered at 3.2m depth",
-  },
-
-  24: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  25: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  26: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  27: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  28: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  29: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
   },
 
   30: {
@@ -1050,41 +992,6 @@ export const cptMeasurementTextVariables = {
     descriptionNl: "Berekeningsformule of referentie voor kolomnummer",
     category: "calculations",
     example: "Normalized cone resistance = (qc - σvo) / σ'vo",
-  },
-
-  36: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  37: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  38: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  39: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  40: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
   },
 
   41: {
@@ -1406,6 +1313,7 @@ export const broMeasurementVariables = {
     unit: "m",
     description: "Penetration length",
     descriptionNl: "Sondeertrajectlengte",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1413,6 +1321,7 @@ export const broMeasurementVariables = {
     unit: "m",
     description: "Depth",
     descriptionNl: "Diepte",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1420,6 +1329,7 @@ export const broMeasurementVariables = {
     unit: "s",
     description: "Elapsed time",
     descriptionNl: "Verlopen tijd",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1427,6 +1337,7 @@ export const broMeasurementVariables = {
     unit: "MPa",
     description: "Cone resistance",
     descriptionNl: "Conusweerstand",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1434,6 +1345,7 @@ export const broMeasurementVariables = {
     unit: "MPa",
     description: "Corrected cone resistance",
     descriptionNl: "Gecorrigeerde conusweerstand",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1441,6 +1353,7 @@ export const broMeasurementVariables = {
     unit: "MPa",
     description: "Net cone resistance",
     descriptionNl: "Netto conusweerstand",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1448,6 +1361,7 @@ export const broMeasurementVariables = {
     unit: "nT",
     description: "Magnetic field strength x",
     descriptionNl: "Magnetische veldsterkte x",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1455,6 +1369,7 @@ export const broMeasurementVariables = {
     unit: "nT",
     description: "Magnetic field strength y",
     descriptionNl: "Magnetische veldsterkte y",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1462,6 +1377,7 @@ export const broMeasurementVariables = {
     unit: "nT",
     description: "Magnetic field strength z",
     descriptionNl: "Magnetische veldsterkte z",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1469,6 +1385,7 @@ export const broMeasurementVariables = {
     unit: "nT",
     description: "Total magnetic field strength",
     descriptionNl: "Totale magnetische veldsterkte",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1476,6 +1393,7 @@ export const broMeasurementVariables = {
     unit: "S/m",
     description: "Electrical conductivity",
     descriptionNl: "Electrische geleidbaarheid",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1483,6 +1401,7 @@ export const broMeasurementVariables = {
     unit: "degrees",
     description: "Inclination east-west",
     descriptionNl: "Helling oost-west",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1490,6 +1409,7 @@ export const broMeasurementVariables = {
     unit: "degrees",
     description: "Inclination north-south",
     descriptionNl: "Helling noord-zuid",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1497,6 +1417,7 @@ export const broMeasurementVariables = {
     unit: "degrees",
     description: "Inclination x",
     descriptionNl: "Helling x",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1504,6 +1425,7 @@ export const broMeasurementVariables = {
     unit: "degrees",
     description: "Inclination y",
     descriptionNl: "Helling y",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1511,6 +1433,7 @@ export const broMeasurementVariables = {
     unit: "degrees",
     description: "Resultant inclination",
     descriptionNl: "Hellingresultante",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1518,6 +1441,7 @@ export const broMeasurementVariables = {
     unit: "degrees",
     description: "Magnetic inclination",
     descriptionNl: "Magnetische inclinatie",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1525,6 +1449,7 @@ export const broMeasurementVariables = {
     unit: "degrees",
     description: "Magnetic declination",
     descriptionNl: "Magnetische declinatie",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1532,6 +1457,7 @@ export const broMeasurementVariables = {
     unit: "MPa",
     description: "Local friction",
     descriptionNl: "Plaatselijke wrijving",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1539,6 +1465,7 @@ export const broMeasurementVariables = {
     unit: "-",
     description: "Pore ratio",
     descriptionNl: "Poriënratio",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1546,6 +1473,7 @@ export const broMeasurementVariables = {
     unit: "°C",
     description: "Temperature",
     descriptionNl: "Temperatuur",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1553,6 +1481,7 @@ export const broMeasurementVariables = {
     unit: "MPa",
     description: "Pore pressure u1",
     descriptionNl: "Waterspanning u1",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1560,6 +1489,7 @@ export const broMeasurementVariables = {
     unit: "MPa",
     description: "Pore pressure u2",
     descriptionNl: "Waterspanning u2",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1567,6 +1497,7 @@ export const broMeasurementVariables = {
     unit: "%",
     description: "Friction ratio",
     descriptionNl: "Wrijvingsgetal",
+    category: "bro_measurement",
     dataType: "float",
   },
 
@@ -1580,84 +1511,116 @@ export const broMeasurementVariables = {
 };
 
 export const klasse1MeasurementTextVariables = {
-  1000: { descriptionNl: "Type test", descriptionEn: "test type" },
+  1000: {
+    descriptionNl: "Type test",
+    description: "Test type",
+    category: "klasse1",
+  },
   1001: {
     descriptionNl: "Bijzonderheden of afwijkingen van iso 22476",
-    descriptionEn: "particulars or deviations from this part of iso 22476",
+    description: "Particulars or deviations from this part of iso 22476",
+    category: "klasse1",
   },
-  1002: { descriptionNl: "Sondeerbaas", descriptionEn: "equipment operator" },
+  1002: {
+    descriptionNl: "Sondeerbaas",
+    description: "Equipment operator",
+    category: "klasse1",
+  },
   1003: {
     descriptionNl: "Type bodemmateriaal aangetroffen (indien mogelijk)",
-    descriptionEn: "type of materials encountered (if possible)",
+    description: "Type of materials encountered (if possible)",
+    category: "klasse1",
   },
   1004: {
     descriptionNl:
       "Diepte penetratie en mogelijke oorzaken van onderbrekingen (b.v. dissipatietesten)",
-    descriptionEn:
-      "depth of penetration and possible causes of any interruptions (like dissipation tests)",
+    description:
+      "Depth of penetration and possible causes of any interruptions (like dissipation tests)",
+    category: "klasse1",
   },
   1005: {
     descriptionNl: "Methode van afdichten (indien van toepassing)",
-    descriptionEn: "method of backfilling the hole (if applicable)",
+    description: "Method of backfilling the hole (if applicable)",
+    category: "klasse1",
   },
   1006: {
     descriptionNl: "Aanwezigheid van stenen",
-    descriptionEn: "presence of stones",
+    description: "Presence of stones",
+    category: "klasse1",
   },
   1007: {
     descriptionNl: "Geluid van de sondeerstangen",
-    descriptionEn: "noise from the pushing rods",
+    description: "Noise from the pushing rods",
+    category: "klasse1",
   },
-  1008: { descriptionNl: "Incidenten", descriptionEn: "incidents" },
-  1009: { descriptionNl: "Verbogen stangen", descriptionEn: "buckled rods" },
+  1008: {
+    descriptionNl: "Incidenten",
+    description: "Incidents",
+    category: "klasse1",
+  },
+  1009: {
+    descriptionNl: "Verbogen stangen",
+    description: "Buckled rods",
+    category: "klasse1",
+  },
   1010: {
     descriptionNl: "Afwijkende slijtage",
-    descriptionEn: "abnormal wear",
+    description: "Abnormal wear",
+    category: "klasse1",
   },
   1011: {
     descriptionNl:
       "Significante veranderingen in nul metingen of referentie metingen",
-    descriptionEn: "significant changes in zero or reference readings",
+    description: "Significant changes in zero or reference readings",
+    category: "klasse1",
   },
   1012: {
     descriptionNl:
       "Afwijkingen in opstelling sondeerunit (b.v. jack-up platform)",
-    descriptionEn:
-      "specific arrangements that deviate from common set up of thrust machine (like a jack-up platform) ",
+    description:
+      "Specific arrangements that deviate from common set up of thrust machine (like a jack-up platform)",
+    category: "klasse1",
   },
   1013: {
     descriptionNl: "Leverancier conus",
-    descriptionEn: "manufacturer of cone penetrometer",
+    description: "Manufacturer of cone penetrometer",
+    category: "klasse1",
   },
   1014: {
     descriptionNl: "Datum laatste calibratie sensoren",
-    descriptionEn: "date of last calibration of sensors  ",
+    description: "Date of last calibration of sensors",
+    category: "klasse1",
   },
   1015: {
     descriptionNl:
       "Type vloeistof in meetkamer voor meting waterspanning (bij waterspanningssonderingen)",
-    descriptionEn:
-      "saturation fluid used in pore pressure system (if piezocone) ",
+    description: "Saturation fluid used in pore pressure system (if piezocone)",
+    category: "klasse1",
   },
   1016: {
     descriptionNl: "Rechtheid van sondeerstangen",
-    descriptionEn: "linearity of the pushing rods",
+    description: "Linearity of the pushing rods",
+    category: "klasse1",
   },
   1017: {
     descriptionNl: "Controle helling voor test",
-    descriptionEn: "inclination control before test",
+    description: "Inclination control before test",
+    category: "klasse1",
   },
   1018: {
     descriptionNl: "Controle helling na test",
-    descriptionEn: "inclination control after test",
+    description: "Inclination control after test",
+    category: "klasse1",
   },
   1019: {
     descriptionNl: "Vertikaalstand drukunit voor test",
-    descriptionEn: "verticality of thrust machine before test",
+    description: "Verticality of thrust machine before test",
+    category: "klasse1",
   },
   1020: {
     descriptionNl: "Vertikaalstand drukunit na test",
-    descriptionEn: "verticality of thrust machine after test",
+    description: "Verticality of thrust machine after test",
+    category: "klasse1",
   },
 };
 
@@ -1667,126 +1630,147 @@ export const klasse1MeasurementVariables = {
     dataType: "float",
     description: "Cone tip diameter after test",
     descriptionNl: "Conuspuntdiameter na test",
+    category: "klasse1",
   },
   1001: {
     unit: "mm",
     dataType: "float",
     description: "Friction sleeve diameter before test (low)",
     descriptionNl: "Mantel diameter voor test (onder)",
+    category: "klasse1",
   },
   1002: {
     unit: "mm",
     dataType: "float",
     description: "Friction sleeve diameter after test (low)",
     descriptionNl: "Mantel diameter na test (onder)",
+    category: "klasse1",
   },
   1003: {
     unit: "mm",
     dataType: "float",
     description: "Friction sleeve diameter before test (mid)",
     descriptionNl: "Mantel diameter voor test (midden)",
+    category: "klasse1",
   },
   1004: {
     unit: "mm",
     dataType: "float",
     description: "Friction sleeve diameter after test (mid)",
     descriptionNl: "Mantel diameter na test (midden)",
+    category: "klasse1",
   },
   1005: {
     unit: "mm",
     dataType: "float",
     description: "Friction sleeve diameter before test (top)",
     descriptionNl: "Mantel diameter voor test (boven)",
+    category: "klasse1",
   },
   1006: {
     unit: "mm",
     dataType: "float",
     description: "Friction sleeve diameter after test (top)",
     descriptionNl: "Mantel diameter na test (boven)",
+    category: "klasse1",
   },
   1007: {
     unit: "mm",
     dataType: "float",
     description: "Height of conical part of cone tip before test",
     descriptionNl: "Hoogte conisch gedeelte conuspunt voor test",
+    category: "klasse1",
   },
   1008: {
     unit: "mm",
     dataType: "float",
     description: "Height of conical part of cone tip after test",
     descriptionNl: "Hoogte conisch gedeelte conuspunt na test",
+    category: "klasse1",
   },
   1009: {
     unit: "mm",
     dataType: "float",
     description: "Length of cone tip extension before test",
     descriptionNl: "Hoogte conuspunt extentie voor test",
+    category: "klasse1",
   },
   1010: {
     unit: "mm",
     dataType: "float",
     description: "Length of cone tip extension after test",
     descriptionNl: "Hoogte conuspunt extentie na test",
+    category: "klasse1",
   },
   1011: {
     unit: "mm",
     dataType: "float",
     description: "Length of the friction sleeve before test",
     descriptionNl: "Lengte kleefmantel voor test",
+    category: "klasse1",
   },
   1012: {
     unit: "mm",
     dataType: "float",
     description: "Length of the friction sleeve after test",
     descriptionNl: "Lengte kleefmantel na test",
+    category: "klasse1",
   },
   1013: {
     unit: "MPa",
     dataType: "float",
     description: "Measuring ranges of cone tip",
     descriptionNl: "Meetbereik puntweerstand",
+    category: "klasse1",
   },
   1014: {
     unit: "MPa",
     dataType: "float",
     description: "Measuring ranges of friction sleeve",
     descriptionNl: "Meetbereik mantelwrijving",
+    category: "klasse1",
   },
   1015: {
     unit: "MPa",
     dataType: "float",
     description: "Measuring ranges of pore pressure",
     descriptionNl: "Meetbereik waterspanning",
+    category: "klasse1",
   },
   1016: {
     unit: "-",
     dataType: "float",
     description: "Net area ratio nominal",
     descriptionNl: "Netto oppervlakteverhouding nominaal",
+    category: "klasse1",
   },
   1017: {
     unit: "-",
     dataType: "float",
     description: "Measured net area ratio",
     descriptionNl: "Netto oppervlakteverhouding gemeten",
+    category: "klasse1",
   },
   1018: {
     unit: "m",
     dataType: "float",
     description: "Depth of casing applied",
     descriptionNl: "Diepte tot waarop steuncasing is toegepast",
+    category: "klasse1",
   },
   1019: {
     unit: "m",
     dataType: "float",
     description: "Back filling from",
     descriptionNl: "Afdichting sondeergat van",
+    category: "klasse1",
   },
   1020: {
     unit: "m",
     dataType: "float",
     description: "Back filling to",
     descriptionNl: "Afdichting sondeergat tot",
+    category: "klasse1",
   },
 };
 

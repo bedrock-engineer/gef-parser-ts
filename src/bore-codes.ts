@@ -1,6 +1,6 @@
+export { decodeBoreCode, describeSoilCode } from "./gef-bore-decode.js";
+
 export {
-  decodeBoreCode,
-  describeSoilCode,
   parseSoilCode,
   parseSoilDescription,
   getSoilCodeFromDescription,
