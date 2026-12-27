@@ -1036,7 +1036,7 @@ describe('unusual files', () => {
     const lines = [
       '#MEASUREMENTTEXT= 23, tweede, opmerking',
       '#MEASUREMENTTEXT= 22, eerste, opmerking',
-      '#MEASUREMENTTEXT= 30, qt, formule',
+      '#MEASUREMENTTEXT= 30, qt = qc + (1 - a) * u2, calculation formula for column 7',
       '#MEASUREMENTTEXT= 31, -, formule',
       '#MEASUREMENTTEXT= 35, du, formule',
     ];
@@ -1047,7 +1047,10 @@ describe('unusual files', () => {
     );
     for (const { processed } of [cpt, diss]) {
       assert.deepEqual(processed.remarks, ['eerste', 'tweede']);
-      assert.deepEqual(processed.columnFormulas, ['qt', 'du']);
+      assert.deepEqual(processed.columnFormulas, [
+        { id: 30, value: 'qt = qc + (1 - a) * u2', comment: 'calculation formula for column 7' },
+        { id: 35, value: 'du', comment: 'formule' },
+      ]);
       assert.ok(!Object.values(processed.texts).some((t) => [22, 23, 30, 35].includes(t.metadata.id)));
     }
   });
@@ -1062,8 +1065,8 @@ describe('unusual files', () => {
     );
     assert.deepEqual(cpt.processed.userDefined, [
       { id: 24, value: 'V3.54-01', comment: 'CPTest version used' },
-      { id: 129, value: '2 cm', comment: 'Depth scan step' },
       { id: 40, value: '2021-05-03', comment: 'eigen datum' },
+      { id: 129, value: '2 cm', comment: 'Depth scan step' },
     ]);
     // Example of GEF-BORE-Report, par. 2.4.5
     const bore = await parse(

@@ -134,7 +134,7 @@ Every variant additionally has `headers`, `warnings: GefWarning[]`, and `process
 // #MEASUREMENTTEXT= 24, V3.54-01, CPTest version used
 processed.userDefined; // [{ id: 24, value: "V3.54-01", comment: "CPTest version used" }]
 processed.remarks; // CPT and DISS: string[]
-processed.columnFormulas; // CPT and DISS: string[], how columns were calculated
+processed.columnFormulas; // CPT and DISS: how columns were calculated, same shape as userDefined
 ```
 
 ### Types

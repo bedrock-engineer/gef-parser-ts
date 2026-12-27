@@ -65,35 +65,23 @@ export interface ProcessedText {
   metadata: ProcessedItemMetadata;
 }
 
-/** A #MEASUREMENTTEXT with a number the spec gives no meaning */
-export interface UserDefinedText {
+/** A #MEASUREMENTTEXT that needs its comment to be understood */
+export interface CommentedText {
   id: number;
   value: string;
   /** What the file itself says it is, e.g. "Depth scan step" */
   comment: string | undefined;
 }
 
-const hasValue = ({ value }: MeasurementText) => value !== "" && value !== "-";
-
-/** The texts with a number that is in none of the spec's tables */
-export function getUserDefinedTexts(
+/** The texts that have a value and an id that `matches`, by id */
+export function selectTexts(
   texts: Array<MeasurementText> = [],
-  specTables: ReadonlyArray<object>,
-): Array<UserDefinedText> {
+  matches: (id: number) => boolean,
+): Array<CommentedText> {
   return texts
-    .filter((text) => hasValue(text) && !specTables.some((t) => text.id in t))
-    .map(({ id, value, comment }) => ({ id, value, comment }));
-}
-
-/** Values of the texts with these numbers, which all hold the same thing */
-export function getTextList(
-  texts: Array<MeasurementText> = [],
-  ids: ReadonlyArray<number>,
-): Array<string> {
-  return texts
-    .filter((text) => hasValue(text) && ids.includes(text.id))
+    .filter(({ id, value }) => matches(id) && value !== "" && value !== "-")
     .sort((a, b) => a.id - b.id)
-    .map(({ value }) => value);
+    .map(({ id, value, comment }) => ({ id, value, comment }));
 }
 
 /**
@@ -172,7 +160,7 @@ export interface ProcessedMetadataBase {
   measurements: Record<string, ProcessedMeasurement>;
   texts: Record<string, ProcessedText>;
   /** Texts with a number that is reserved or free to use in the spec */
-  userDefined: Array<UserDefinedText>;
+  userDefined: Array<CommentedText>;
 }
 
 /** The texts of a CPT or dissipation test, which use the same numbers */
@@ -180,9 +168,12 @@ export interface ProcessedCptTexts {
   texts: Record<string, ProcessedText>;
   /** #MEASUREMENTTEXT 22 and 23 */
   remarks: Array<string>;
-  /** How columns were calculated: #MEASUREMENTTEXT 30-35 */
-  columnFormulas: Array<string>;
-  userDefined: Array<UserDefinedText>;
+  /**
+   * How columns were calculated: #MEASUREMENTTEXT 30-35. The comment may say
+   * which column: "calculation formula for column 7".
+   */
+  columnFormulas: Array<CommentedText>;
+  userDefined: Array<CommentedText>;
 }
 
 export interface ProcessedColumn {

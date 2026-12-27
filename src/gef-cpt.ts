@@ -3,9 +3,8 @@ import {
   buildColumnMap,
   checkColumnMinMax,
   checkDuplicateQuantities,
-  getTextList,
   getTextValue,
-  getUserDefinedTexts,
+  selectTexts,
   hasColumnText,
   parseGefRecords,
   processCommonFields,
@@ -151,6 +150,14 @@ export function processCptMetadata(
 const REMARK_IDS = [22, 23];
 const COLUMN_FORMULA_IDS = [30, 31, 32, 33, 34, 35];
 
+const SPEC_TEXT_TABLES = [
+  cptMeasurementTextVariables,
+  broMeasurementTextVariables,
+  votbMeasurementTextVariables,
+  klasse1MeasurementTextVariables,
+  belgianMeasurementTextVariables,
+];
+
 /** Process the #MEASUREMENTTEXT values of a CPT or dissipation test */
 export function processCptTexts(
   measurementTexts: Array<MeasurementText> = [],
@@ -201,15 +208,16 @@ export function processCptTexts(
 
   return {
     texts,
-    remarks: getTextList(measurementTexts, REMARK_IDS),
-    columnFormulas: getTextList(measurementTexts, COLUMN_FORMULA_IDS),
-    userDefined: getUserDefinedTexts(measurementTexts, [
-      cptMeasurementTextVariables,
-      broMeasurementTextVariables,
-      votbMeasurementTextVariables,
-      klasse1MeasurementTextVariables,
-      belgianMeasurementTextVariables,
-    ]),
+    remarks: selectTexts(measurementTexts, (id) => REMARK_IDS.includes(id)).map(
+      ({ value }) => value,
+    ),
+    columnFormulas: selectTexts(measurementTexts, (id) =>
+      COLUMN_FORMULA_IDS.includes(id),
+    ),
+    userDefined: selectTexts(
+      measurementTexts,
+      (id) => !SPEC_TEXT_TABLES.some((table) => id in table),
+    ),
   };
 }
 

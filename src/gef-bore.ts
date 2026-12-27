@@ -14,7 +14,7 @@ import type {
 } from "./gef-common.js";
 import {
   getTextValue,
-  getUserDefinedTexts,
+  selectTexts,
   processCommonFields,
   type GEFHeadersMap,
 } from "./gef-common.js";
@@ -90,9 +90,10 @@ export function processBoreMetadata(
     children: headers.CHILD ?? [],
     measurements: processBoreMeasurementVar(headers.MEASUREMENTVAR),
     texts: processBoreMeasurementText(headers.MEASUREMENTTEXT),
-    userDefined: getUserDefinedTexts(headers.MEASUREMENTTEXT, [
-      boreMeasurementTextVariables,
-    ]),
+    userDefined: selectTexts(
+      headers.MEASUREMENTTEXT,
+      (id) => !(id in boreMeasurementTextVariables),
+    ),
   };
 }
 
