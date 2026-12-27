@@ -153,10 +153,11 @@ const REQUIRED_COLUMNS: Record<GefType, ReadonlyArray<RequiredColumn>> = {
 };
 
 export function checkColumns(type: GefType, { raw, warn }: GefSource): void {
-  const { columns, records, header } = raw;
+  const { records, header } = raw;
 
   const quantities = new Map<number, Array<number>>();
-  for (const { number, quantity } of columns) {
+  // Columns without a line have a warning already
+  for (const { number, quantity } of header.COLUMNINFO) {
     if (quantity === undefined) {
       warn({ type: "missingQuantity", column: number });
     } else if (quantity > 0) {

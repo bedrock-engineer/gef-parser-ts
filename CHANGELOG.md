@@ -60,7 +60,7 @@ BORE:
 | Depths of a specimen were 0 if missing                               | They are `undefined`                                             |
 | `specimen.remarks`, the same on each specimen                        | `specimenRemarks` of the file                                    |
 
-[docs/warnings.md](docs/warnings.md) has the new list of warnings. `filename` is gone, and `message` is new.
+[docs/warnings.md](docs/warnings.md) has the new list of warnings. `filename` and `record` are gone, and `message` is new. A mistake that is in many rows is one warning with a `count`.
 
 The parser no longer depends on proj4. It gives the coordinates with their EPSG code. If you use proj4 yourself, note that the parser used to register these definitions in it, so add those you need:
 
@@ -110,6 +110,7 @@ All files:
 - One header line that couldn't be read, such as a `#FILEDATE` with only a year, rejected the whole file. It is now left out, with a warning.
 - NAP is `EPSG:5709` and the German NN is `EPSG:7699`. They had the codes of RD New + NAP and of DHHN92.
 - Coordinate systems 31001 and 31002 are UTM zones 31N and 32N in ED50. They were read as WGS 84 zones 31N and 9N, so 31002 ended up in the wrong part of the world.
+- Without the last `#COLUMNINFO` line, the values of that column were read as text; in a BORE file even as the soil code.
 - `#COLUMNINFO` lines in another order swapped the columns, and a missing line shifted them.
 - Columns with the same name overwrote each other.
 - `line` of a warning is the line of the file. It counted the records of the data block.

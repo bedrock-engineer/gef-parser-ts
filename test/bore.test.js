@@ -144,14 +144,11 @@ describe("layers", () => {
     assert.equal(file.layers.length, 1);
     assert.deepEqual(
       ofType(file, "invalidLayer").map((w) => [
-        w.record,
+        w.count,
         w.depthTop,
         w.depthBottom,
       ]),
-      [
-        [2, null, 1.98],
-        [3, 2, 1],
-      ],
+      [[2, null, 1.98]],
     );
   });
 

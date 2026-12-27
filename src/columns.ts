@@ -65,12 +65,12 @@ export function readRows<Spec extends ColumnSpec>(
   specs: ReadonlyArray<Spec>,
 ) {
   const columns = nameColumns(raw.columns, specs);
-  const rows = raw.records.map((record, index) => {
+  const rows = raw.records.map((record) => {
     const texts = record.texts.filter(Boolean);
     const isComment = raw.header.COLUMNTEXT && texts.length > 0;
     if (!isComment && texts.length > 0) {
       const { line } = record;
-      warn({ type: "extraValues", line, record: index + 1, values: texts });
+      warn({ type: "extraValues", line, values: texts, count: 1 });
     }
     return {
       ...toValues(record, columns),

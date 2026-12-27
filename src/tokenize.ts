@@ -14,8 +14,8 @@ export interface HeaderLine {
 
 interface GefTokens {
   lines: Array<HeaderLine>;
-  /** The data block, as it is in the file; empty without #EOH */
-  data: string;
+  /** The data block, as it is in the file; undefined without #EOH */
+  data: string | undefined;
   /** Line of the file that the data block starts on */
   dataLine: number;
 }
@@ -120,7 +120,7 @@ export function tokenize(
 
   return {
     lines,
-    data: isEnded ? text.slice(start) : "",
+    data: isEnded ? text.slice(start) : undefined,
     dataLine: line + 1,
   };
 }

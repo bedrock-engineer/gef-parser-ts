@@ -158,9 +158,29 @@ function readPreExcavationLayers(
     });
 }
 
-/** Some files wrongly give lengths and depths as negative numbers */
-const absolute = (value: number | null | undefined) =>
-  typeof value === "number" ? Math.abs(value) : value;
+/**
+ * Lengths and depths must be positive (GEF-CPT-Report 1.1.2, par. 3.5.1), but some
+ * files have them negative
+ */
+function makePositive(
+  { raw, warn }: GefSource,
+  columns: Array<Column<CptColumnKey>>,
+  rows: Array<Values<CptColumnKey>>,
+): void {
+  for (const { key, number } of columns) {
+    if (key !== "penetrationLength" && key !== "depth") {
+      continue;
+    }
+    rows.forEach((row, index) => {
+      const value = row[key] ?? 0;
+      if (value < 0) {
+        row[key] = -value;
+        const line = raw.records[index]?.line ?? 0;
+        warn({ type: "negativeLength", line, column: number, count: 1 });
+      }
+    });
+  }
+}
 
 export function parseCpt(source: GefSource): Omit<GefCpt, "warnings" | "raw"> {
   const { header } = source.raw;
@@ -169,13 +189,7 @@ export function parseCpt(source: GefSource): Omit<GefCpt, "warnings" | "raw"> {
   const surface = base.elevation?.height;
 
   const { columns, rows } = readRows(source, CPT_COLUMNS);
-  for (const row of rows) {
-    for (const key of ["penetrationLength", "depth"] as const) {
-      if (row[key] !== undefined) {
-        row[key] = absolute(row[key]);
-      }
-    }
-  }
+  makePositive(source, columns, rows);
   const depths = calculateDepths(rows);
 
   return {

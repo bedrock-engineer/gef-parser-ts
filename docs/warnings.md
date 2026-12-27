@@ -10,7 +10,9 @@ for (const warning of gef.warnings) {
 }
 ```
 
-New versions can add types, so handle unknown ones too. `line` is the line of the file, `record` is the number of the record within the data block, and `column` is the number of the column. All start at 1.
+New versions can add types, so handle unknown ones too. `line` is the line of the file and `column` is the number of the column. Both start at 1.
+
+A mistake that is in many rows gives one warning per column, or one for the file. Its `line` and values are those of the first row that has it, and `count` is the number of rows.
 
 ## Header lines that can't be read
 
@@ -20,7 +22,7 @@ What it means for the data depends on the line:
 
 - **`#COLUMNVOID`**: the most important one. Without it the parser doesn't know which value stands for "not measured", so values such as -999 **look like real measurements**.
 - **`#COLUMNINFO`**: the column is named after its number, and has no known quantity. A line with the number of an earlier one is left out too.
-- **`#ZID`** and **`#XYID`**: there is no `elevation` or `location`.
+- **`#ZID`** and **`#XYID`**: there is no `elevation` or `location`. This is also the case if the height or a coordinate is missing.
 - Other lines only cost their own value.
 
 To refuse such files, use `parseGefFile(file, { strict: true })`. It throws a `GefError` with the code `"invalidHeader"` instead.
@@ -29,21 +31,21 @@ To refuse such files, use `parseGefFile(file, { strict: true })`. It throws a `G
 
 Check these before you use the data.
 
-| Type                      | Files     | What is wrong                                                         | What the parser does                                           |
-| ------------------------- | --------- | --------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `missingEndOfHeader`      | all       | There is no `#EOH`; the file may be cut off                           | Reads only the header; there are no rows or layers             |
-| `binaryDataNotSupported`  | all       | The data block is binary                                              | Reads only the header; there are no rows or layers             |
-| `separatorNotFound`       | all       | The data block doesn't have the separator that the header declares    | Uses it anyway, so most of the data ends up in the wrong place |
-| `invalidNumber`           | all       | A value in the data block is not a number                             | The value is `null`                                            |
-| `missingValues`           | all       | A record has fewer values than there are columns                      | The missing values are `null`                                  |
-| `extraValues`             | CPT, DISS | A row has more values than columns, and `#COLUMNTEXT` announces none  | The extra values are ignored; they are in the warning          |
-| `missingColumnInfo`       | all       | A column has no `#COLUMNINFO` line                                    | The column is named after its number: `column3`                |
-| `invalidLayer`            | BORE      | A layer has no readable top or bottom, or its bottom is above its top | The layer is left out                                          |
-| `missingSpecimenDepth`    | BORE      | A sample has no top or bottom depth                                   | The depth is `undefined`                                       |
-| `zidWithoutHeight`        | all       | `#ZID` has no readable height                                         | `elevation.height` is `undefined`; that of CPT rows is `null`  |
-| `unknownHeightSystem`     | all       | The height system in `#ZID` is not in the spec                        | `elevation.system` is `undefined`; the height is kept          |
-| `unknownCoordinateSystem` | all       | The coordinate system in `#XYID` is not in the spec                   | `location.system` is `undefined`; the coordinates are kept     |
-| `unknownReportType`       | CPT       | The file has no report type, or one that is not known                 | Reads the file as a CPT                                        |
+| Type                      | Files     | What is wrong                                                                      | What the parser does                                           |
+| ------------------------- | --------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `missingEndOfHeader`      | all       | There is no `#EOH`; the file may be cut off                                        | Reads only the header; there are no rows or layers             |
+| `binaryDataNotSupported`  | all       | The data block is binary                                                           | Reads only the header; there are no rows or layers             |
+| `separatorNotFound`       | all       | The data block doesn't have the separator that the header declares                 | Uses it anyway, so most of the data ends up in the wrong place |
+| `invalidNumber`           | all       | A value in the data block is not a number                                          | The value is `null`                                            |
+| `missingValues`           | all       | A record has fewer values than there are columns                                   | The missing values are `null`                                  |
+| `extraValues`             | CPT, DISS | A row has more values than columns, and `#COLUMNTEXT` announces none               | The extra values are ignored; they are in the warning          |
+| `missingColumnInfo`       | all       | A column has no `#COLUMNINFO` line, also when only `#COLUMN` says that it is there | The column is named after its number: `column3`                |
+| `invalidLayer`            | BORE      | A layer has no readable top or bottom, or its bottom is above its top              | The layer is left out                                          |
+| `missingSpecimenDepth`    | BORE      | A sample has no top or bottom depth                                                | The depth is `undefined`                                       |
+| `negativeLength`          | CPT       | The penetration length or depth is negative                                        | It is made positive                                            |
+| `unknownHeightSystem`     | all       | The height system in `#ZID` is not in the spec                                     | `elevation.system` is `undefined`; the height is kept          |
+| `unknownCoordinateSystem` | all       | The coordinate system in `#XYID` is not in the spec                                | `location.system` is `undefined`; the coordinates are kept     |
+| `unknownReportType`       | CPT       | The file has no report type, or one that is not known                              | Reads the file as a CPT                                        |
 
 ## Missing from the file
 

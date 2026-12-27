@@ -31,7 +31,7 @@ export interface Location {
 
 export interface Elevation {
   /** Height of the level that depths are measured from, usually the surface */
-  height: number | undefined;
+  height: number;
   uncertainty: number | undefined;
   /** Undefined when the file gives a code that is not in the spec */
   system: HeightSystem | undefined;
@@ -112,9 +112,6 @@ function readElevation({ raw, warn }: GefSource): Elevation | undefined {
   const system = HEIGHT_SYSTEMS.find((item) => item.code === code);
   if (!system) {
     warn({ type: "unknownHeightSystem", code });
-  }
-  if (height === undefined) {
-    warn({ type: "zidWithoutHeight" });
   }
   return { height, uncertainty, system };
 }

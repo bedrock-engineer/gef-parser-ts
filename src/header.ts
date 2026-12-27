@@ -146,12 +146,11 @@ const readPosition = ([code, x, y, dx, dy]: Array<string>) => ({
 
 const readHeight = ([code, height, uncertainty]: Array<string>) => ({
   code: readSystemCode(code),
-  /** Undefined when it is not given or not a number */
-  height: toNumber(height),
+  height: requireNumber(height, "The height"),
   uncertainty: readUncertainty(uncertainty),
 });
 
-export interface ColumnInfo {
+interface ColumnInfo {
   number: number;
   unit: string;
   name: string;
@@ -317,7 +316,7 @@ const SINGLE = {
   ZID: readHeight,
   PARENT: readReference,
   COLUMN: ([count]: Array<string>) =>
-    requireInteger(count, "The number of columns", 0, Infinity),
+    requireInteger(count, "The number of columns", 0, MAX_COLUMNS),
   LASTSCAN: ([count]: Array<string>) =>
     requireInteger(count, "The number of records", 0, Infinity),
   DATAFORMAT: first,

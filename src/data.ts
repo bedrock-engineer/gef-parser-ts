@@ -1,4 +1,4 @@
-import { toNumber, type ColumnInfo, type GefHeader } from "./header.js";
+import { toNumber, type GefHeader } from "./header.js";
 import type { GefType } from "./required.js";
 import type { WarningDetails } from "./warnings.js";
 
@@ -23,15 +23,15 @@ export interface GefRecord {
 
 /**
  * Put the columns in the order of the data block. Their lines may be in any
- * order, and a column without a line gets a nameless one, so that the others
- * keep their own values.
+ * order, and a column without a line gets a nameless one. Otherwise its values
+ * would shift into the next column, or into the text at the end.
  */
 export function orderColumns(
-  columns: Array<ColumnInfo>,
+  { COLUMN = 0, COLUMNINFO }: GefHeader,
   warn: (warning: WarningDetails) => void,
 ): Array<GefColumn> {
-  const byNumber = new Map(columns.map((column) => [column.number, column]));
-  const count = Math.max(0, ...byNumber.keys());
+  const byNumber = new Map(COLUMNINFO.map((column) => [column.number, column]));
+  const count = Math.max(COLUMN, ...byNumber.keys());
   return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
     const column = byNumber.get(number);
@@ -113,16 +113,15 @@ export function readRecords(
     header.COLUMNVOID.map(({ number, value }) => [number, value]),
   );
 
-  return records.map(({ line, text }, index) => {
-    const record = index + 1;
+  return records.map(({ line, text }) => {
     const fields = text.split(columnSeparator).map((field) => field.trim());
     if (fields.length < columns.length) {
       warn({
         type: "missingValues",
         line,
-        record,
         found: fields.length,
         expected: columns.length,
+        count: 1,
       });
     }
 
@@ -134,9 +133,9 @@ export function readRecords(
         warn({
           type: "invalidNumber",
           line,
-          record,
           column: number,
           value: field,
+          count: 1,
         });
       }
       return value === undefined || value === voidValues.get(number)

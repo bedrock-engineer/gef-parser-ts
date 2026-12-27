@@ -111,7 +111,7 @@ function readLayers({ raw, warn }: GefSource): Array<BoreLayer> {
   const isDefined = ({ description }: { description: string | undefined }) =>
     description !== undefined;
 
-  return raw.records.flatMap((record, index) => {
+  return raw.records.flatMap((record) => {
     const { depthTop, depthBottom, ...values } = toValues(
       record,
       columns.filter(isDefined),
@@ -136,9 +136,9 @@ function readLayers({ raw, warn }: GefSource): Array<BoreLayer> {
       warn({
         type: "invalidLayer",
         line: record.line,
-        record: index + 1,
         depthTop: depthTop ?? null,
         depthBottom: depthBottom ?? null,
+        count: 1,
       });
       return [];
     }

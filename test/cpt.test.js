@@ -120,6 +120,14 @@ describe("depth", () => {
     );
   });
 
+  test("negative lengths give a warning", () => {
+    const [{ column, line, count }, ...others] = ofType(
+      parseCpt([LENGTH, CONE], ["0 1", "-1 -2", "-2 1"]),
+      "negativeLength",
+    );
+    assert.deepEqual([column, line, count, others.length], [1, 7, 2, 0]);
+  });
+
   test("the pre-excavated depth does not change it", () => {
     const cpt = parseCpt(
       ["#MEASUREMENTVAR= 13, 1.5, m, voorgeboord", LENGTH, CONE],

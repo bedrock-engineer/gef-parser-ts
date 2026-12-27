@@ -1,6 +1,7 @@
 /**
- * What can be wrong with a file. `line` is a line of the file, `record` counts
- * the records of the data block, and `column` is a column number; all from 1.
+ * What can be wrong with a file. `line` is a line of the file and `column` a
+ * column number, both from 1. A warning with a `count` is about the first of
+ * that many: per column, or else of the file.
  */
 export type WarningDetails =
   // -- Header --
@@ -27,8 +28,6 @@ export type WarningDetails =
     }
   | { type: "unknownCoordinateSystem"; code: string }
   | { type: "unknownHeightSystem"; code: string }
-  /** #ZID gives a height system but no height */
-  | { type: "zidWithoutHeight" }
   // -- Columns --
   /** A column of the data block has no #COLUMNINFO line */
   | { type: "missingColumnInfo"; column: number }
@@ -61,33 +60,36 @@ export type WarningDetails =
   | {
       type: "invalidNumber";
       line: number;
-      record: number;
       column: number;
       value: string;
+      count: number;
     }
   /** A record has fewer values than there are columns */
   | {
       type: "missingValues";
       line: number;
-      record: number;
       found: number;
       expected: number;
+      count: number;
     }
   /** Values after the columns, while #COLUMNTEXT doesn't announce text */
   | {
       type: "extraValues";
       line: number;
-      record: number;
       values: Array<string>;
+      count: number;
     }
+  // -- CPT --
+  /** A negative length or depth, which is made positive */
+  | { type: "negativeLength"; line: number; column: number; count: number }
   // -- BORE --
   /** A layer without a readable top or bottom, or with its bottom above its top */
   | {
       type: "invalidLayer";
       line: number;
-      record: number;
       depthTop: number | null;
       depthBottom: number | null;
+      count: number;
     }
   | {
       type: "missingSpecimenDepth";
@@ -126,9 +128,6 @@ function describe(warning: WarningDetails): string {
     case "unknownHeightSystem": {
       return `Unknown height system "${warning.code}"`;
     }
-    case "zidWithoutHeight": {
-      return "#ZID has no height";
-    }
     case "missingColumnInfo": {
       return `Column ${warning.column} has no #COLUMNINFO`;
     }
@@ -163,6 +162,9 @@ function describe(warning: WarningDetails): string {
     case "extraValues": {
       return `Line ${warning.line} has values after the last column: ${warning.values.join(", ")}`;
     }
+    case "negativeLength": {
+      return `Column ${warning.column} has a negative length on line ${warning.line}, made positive`;
+    }
     case "invalidLayer": {
       const { line, depthTop, depthBottom } = warning;
       return `The layer on line ${line} is left out: it runs from ${depthTop ?? "unknown"} to ${depthBottom ?? "unknown"}`;
@@ -173,7 +175,11 @@ function describe(warning: WarningDetails): string {
   }
 }
 
-export const toWarning = (details: WarningDetails): GefWarning => ({
-  ...details,
-  message: describe(details),
-});
+export function toWarning(details: WarningDetails): GefWarning {
+  const others = "count" in details ? details.count - 1 : 0;
+  const message = describe(details);
+  return {
+    ...details,
+    message: others > 0 ? `${message} (and ${others} more)` : message,
+  };
+}

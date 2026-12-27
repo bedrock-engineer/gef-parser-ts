@@ -7,7 +7,7 @@ import { GefError } from "./errors.js";
 import { readHeader, type GefHeader } from "./header.js";
 import { checkColumns, checkRequiredItems, type GefType } from "./required.js";
 import { decodeText, tokenize } from "./tokenize.js";
-import { toWarning, type GefWarning, type WarningDetails } from "./warnings.js";
+import { toWarning, type WarningDetails } from "./warnings.js";
 
 export type Gef = GefCpt | GefBore | GefDiss;
 
@@ -63,35 +63,49 @@ export function parseGefFile(
   input: string | ArrayBuffer | Uint8Array,
   { strict = false }: ParseOptions = {},
 ): Gef {
-  const warnings: Array<GefWarning> = [];
+  const warnings: Array<WarningDetails> = [];
+  const counted = new Map<string, Extract<WarningDetails, { count: number }>>();
   const warn = (details: WarningDetails) => {
-    const warning = toWarning(details);
     if (strict && details.type === "invalidHeader") {
-      throw new GefError("invalidHeader", warning.message, details.line);
+      const { message } = toWarning(details);
+      throw new GefError("invalidHeader", message, details.line);
     }
-    warnings.push(warning);
+    // One mistake can be in every row, so these are counted
+    if ("count" in details) {
+      const key = `${details.type} ${"column" in details ? details.column : ""}`;
+      const first = counted.get(key);
+      if (first) {
+        first.count++;
+        return;
+      }
+      counted.set(key, details);
+    }
+    warnings.push(details);
   };
 
   const { lines, data, dataLine } = tokenize(decodeText(input), warn);
   const header = readHeader(lines, warn);
   const type = detectType(header, warn);
 
-  const columns = orderColumns(header.COLUMNINFO, warn);
+  const columns = orderColumns(header, warn);
   const isBinary = /^binary/i.test(header.DATAFORMAT ?? "");
-  const records = isBinary
-    ? []
-    : readRecords(type, data, dataLine, columns, header, warn);
+  const records =
+    data === undefined || isBinary
+      ? []
+      : readRecords(type, data, dataLine, columns, header, warn);
   const raw = { lines, header, columns, records };
 
+  const { LASTSCAN } = header;
   if (isBinary) {
     warn({ type: "binaryDataNotSupported" });
   } else if (
-    header.LASTSCAN !== undefined &&
-    header.LASTSCAN !== records.length
+    data !== undefined &&
+    LASTSCAN !== undefined &&
+    LASTSCAN !== records.length
   ) {
     warn({
       type: "scanCountMismatch",
-      declared: header.LASTSCAN,
+      declared: LASTSCAN,
       actual: records.length,
     });
   }
@@ -99,5 +113,6 @@ export function parseGefFile(
   const source = { raw, warn };
   checkRequiredItems(type, source);
   checkColumns(type, source);
-  return { ...PARSERS[type](source), warnings, raw };
+  const result = PARSERS[type](source);
+  return { ...result, warnings: warnings.map(toWarning), raw };
 }

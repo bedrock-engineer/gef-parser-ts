@@ -33,7 +33,7 @@ The Dutch and Belgian additions use numbers that the spec leaves free. They neve
 
 The first row starts at its own length, so inclination above it is not corrected for.
 
-`elevation` is the height in `#ZID` minus the depth. Lengths and depths that a file gives as negative numbers are made positive.
+`elevation` is the height in `#ZID` minus the depth. Lengths and depths that a file gives as negative numbers are made positive, with a warning.
 
 ## Report type
 

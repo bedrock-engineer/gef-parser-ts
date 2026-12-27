@@ -156,11 +156,12 @@ describe("header lines that can't be read", () => {
 
   test("without #EOH only the header is read", () => {
     const file = parseGefFile(
-      [LENGTH, CONE, "#TESTID= B1", "1 2", "3 4"].join("\n"),
+      [LENGTH, CONE, "#LASTSCAN= 2", "#TESTID= B1", "1 2", "3 4"].join("\n"),
     );
     assert.equal(file.testId, "B1");
     assert.deepEqual(file.rows, []);
     assert.equal(ofType(file, "missingEndOfHeader").length, 1);
+    assert.deepEqual(ofType(file, "scanCountMismatch"), []);
     assert.deepEqual(ofType(file, "invalidHeader"), []);
   });
 });
@@ -275,10 +276,12 @@ describe("location and elevation", () => {
   });
 
   test("a missing height is not 0 m", () => {
-    const file = parseCpt(["#ZID= 31000", LENGTH, CONE], ["1 2"]);
-    assert.equal(file.elevation.height, undefined);
-    assert.equal(file.rows[0].elevation, null);
-    assert.equal(ofType(file, "zidWithoutHeight").length, 1);
+    for (const line of ["#ZID= 31000", "#ZID= 31000, -", "#ZID= 31000, x"]) {
+      const file = parseCpt([line, LENGTH, CONE], ["1 2"]);
+      assert.equal(file.elevation, undefined);
+      assert.equal(file.rows[0].elevation, null);
+      assert.equal(ofType(file, "invalidHeader")[0].header, "ZID");
+    }
   });
 
   test("a local system needs text 7 or 8", () => {
@@ -570,15 +573,57 @@ describe("data block", () => {
     );
   });
 
+  test("a column without a line at the end does not become text", () => {
+    const { rows, warnings } = parseCpt(
+      ["#COLUMN= 3", LENGTH, CONE, "#COLUMNTEXT= 1, aan"],
+      ["1 2 3 los zand"],
+    );
+    assert.deepEqual([rows[0].column3, rows[0].comment], [3, "los zand"]);
+    assert.deepEqual(
+      warnings.filter((w) => "column" in w).map((w) => [w.type, w.column]),
+      [["missingColumnInfo", 3]],
+    );
+    const bore = parseGefFile(
+      readText("example_bore.gef").replace(/#COLUMNINFO *= *4,.*\n/, ""),
+    );
+    assert.equal(bore.layers[1].soilCode, "Ks3");
+    assert.equal(bore.layers[1].userDefined[0].value, 70);
+  });
+
+  test("a mistake in every row is one warning per column, with a count", () => {
+    const file = parseCpt([LENGTH, CONE], ["1,0 2,0", "2,0 3", "3,0 4,0"]);
+    assert.deepEqual(
+      ofType(file, "invalidNumber").map((w) => [
+        w.column,
+        w.line,
+        w.value,
+        w.count,
+      ]),
+      [
+        [1, 6, "1,0", 3],
+        [2, 6, "2,0", 2],
+      ],
+    );
+    assert.match(
+      file.warnings.find((w) => w.type === "invalidNumber").message,
+      /\(and 2 more\)$/,
+    );
+    const [short, ...others] = ofType(
+      parseCpt([LENGTH, CONE], ["1", "2", "3 4"]),
+      "missingValues",
+    );
+    assert.deepEqual([short.count, others.length], [2, 0]);
+  });
+
   test("a value that is not a number is null", () => {
     const file = parseCpt([LENGTH, CONE], ["1 x", "2 3"]);
     assert.equal(file.rows[0].coneResistance, null);
-    const [{ line, record, column, value }] = ofType(file, "invalidNumber");
-    assert.deepEqual([line, record, column, value], [5 + 1, 1, 2, "x"]);
+    const [{ line, column, value }] = ofType(file, "invalidNumber");
+    assert.deepEqual([line, column, value], [6, 2, "x"]);
   });
 
   test("warnings give the line of the file", () => {
-    const lineOf = (parse, header, data, separator) => {
+    const checkLine = (parse, header, data, separator) => {
       const report = {
         [parseCpt.name]: "CPT",
         [parseDiss.name]: "DISS",
@@ -594,20 +639,16 @@ describe("data block", () => {
         ...data,
       ];
       const { warnings } = parseGefFile(lines.join(separator));
-      const { line, record } = warnings.find((w) => w.type === "invalidNumber");
+      const { line } = warnings.find((w) => w.type === "invalidNumber");
       assert.match(lines[line - 1], /wrong/);
-      return record;
     };
     const separators = ["#COLUMNSEPARATOR= ;", "#RECORDSEPARATOR= !"];
     for (const newline of ["\n", "\r\n", "\r"]) {
       for (const parse of [parseCpt, parseDiss]) {
-        assert.equal(
-          lineOf(parse, [], ["", "0 1", "", "", "1 wrong", "2 3"], newline),
-          2,
-        );
+        checkLine(parse, [], ["", "0 1", "", "", "1 wrong", "2 3"], newline);
       }
       const layers = ["0;1;Zs1;!", "", "1;wrong;Kz1;!", "2;3;Kz1;!"];
-      assert.equal(lineOf(parseBore, separators, layers, newline), 2);
+      checkLine(parseBore, separators, layers, newline);
     }
   });
 
