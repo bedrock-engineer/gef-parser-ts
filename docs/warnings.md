@@ -38,7 +38,7 @@ Check these before you use the data.
 | `separatorNotFound`       | all       | The data block doesn't have the separator that the header declares                 | Uses it anyway, so most of the data ends up in the wrong place |
 | `invalidNumber`           | all       | A value in the data block is not a number                                          | The value is `null`                                            |
 | `missingValues`           | all       | A record has fewer values than there are columns                                   | The missing values are `null`                                  |
-| `extraValues`             | CPT, DISS | A row has more values than columns, and `#COLUMNTEXT` announces none               | The extra values are ignored; they are in the warning          |
+| `extraValues`             | CPT, DISS | A row has more values than columns, and `#COLUMNTEXT` announces none               | They are left out of the rows; `raw.records` has them          |
 | `missingColumnInfo`       | all       | A column has no `#COLUMNINFO` line, also when only `#COLUMN` says that it is there | The column is named after its number: `column3`                |
 | `invalidLayer`            | BORE      | A layer has no readable top or bottom, or its bottom is above its top              | The layer is left out                                          |
 | `missingSpecimenDepth`    | BORE      | A sample has no top or bottom depth                                                | The depth is `undefined`                                       |
