@@ -1032,6 +1032,20 @@ describe('unusual files', () => {
     assert.equal(specimens[0].geroerdOngeroerd, 'O');
   });
 
+  test('texts with the same description do not overwrite each other', async () => {
+    const { texts } = (await parse(
+      'example_cpt.gef',
+      '#MEASUREMENTTEXT= 23, tweede, opmerking',
+      '#MEASUREMENTTEXT= 22, eerste, opmerking',
+      '#MEASUREMENTTEXT= 30, qt, formule',
+      '#MEASUREMENTTEXT= 35, du, formule',
+    )).processed;
+    assert.equal(texts.remarks.value, 'eerste');
+    assert.equal(texts.remarks2.value, 'tweede');
+    assert.equal(texts.calculationFormulaOrReferenceForColumnNumber.value, 'qt');
+    assert.equal(texts.calculationFormulaOrReferenceForColumnNumber6.value, 'du');
+  });
+
   test('a #CHILD that cannot be read gives a warning, not an error', async () => {
     const file = await parse(
       'example_bore.gef',
