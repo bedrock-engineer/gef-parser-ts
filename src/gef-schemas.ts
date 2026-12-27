@@ -333,11 +333,12 @@ const timeSchema = z
 export type GefTime = z.infer<typeof timeSchema>;
 
 const companyIdSchema = z.array(z.string().trim()).transform((arr) => {
-  // With more than three values the address holds unescaped commas
+  // With more than three values the number holds unescaped commas. The spec asks
+  // for e.g. a VAT number, but some files have an address here.
   const hasExtra = arr.length > 3;
   return {
     name: arr[0] ?? "",
-    address: hasExtra ? arr.slice(1, -1).join(", ") : arr[1],
+    number: hasExtra ? arr.slice(1, -1).join(", ") : arr[1],
     countryCode: hasExtra ? arr.at(-1) : arr[2],
   };
 });
@@ -370,6 +371,33 @@ const columnInfoSchema = z
   );
 
 export type ColumnInfo = z.infer<typeof columnInfoSchema>;
+
+// The most columns that GEF allows
+const MAX_COLUMNS = 250;
+
+/**
+ * Put the columns in the order of the data block. Their lines may be in any
+ * order, and a column without a line gets a nameless one, so that the others
+ * keep their own values. Without usable numbers the order of the lines is kept.
+ */
+function orderColumns(columns: Array<ColumnInfo>): Array<ColumnInfo> {
+  const byNumber = new Map(columns.map((col) => [col.colNum, col]));
+  const count = Math.max(0, ...byNumber.keys());
+  if (byNumber.size < columns.length || count > MAX_COLUMNS) {
+    return columns;
+  }
+  return Array.from({ length: count }, (_, index) => {
+    const colNum = index + 1;
+    return (
+      byNumber.get(colNum) ?? {
+        colNum,
+        unit: "",
+        name: `column ${colNum}`,
+        quantityNumber: 0,
+      }
+    );
+  });
+}
 
 const measurementVarSchema = z
   .array(z.string().trim())
@@ -525,10 +553,11 @@ export type SpecimenText = z.infer<typeof specimenTextSchema>;
 
 const gefBaseHeadersSchema = z.object({
   // Project Information
+  // Type, number and sub-number of the order: "CO, 342770, 624"
   PROJECTID: z
     .array(stringArray)
     .optional()
-    .transform((arr) => arr?.[0]?.[0]),
+    .transform((arr) => arr?.[0]?.filter(Boolean).join(", ")),
 
   TESTID: z
     .array(stringArray)
@@ -625,7 +654,11 @@ const gefBaseHeadersSchema = z.object({
   COLUMNINFO: z
     .array(z.array(z.string()).min(3))
     .optional()
-    .transform((arr) => arr?.map((col) => columnInfoSchema.parse(col))),
+    .transform((arr) =>
+      arr
+        ? orderColumns(arr.map((col) => columnInfoSchema.parse(col)))
+        : undefined,
+    ),
 
   COLUMNVOID: z
     .array(z.tuple([z.coerce.number(), z.coerce.number()]))

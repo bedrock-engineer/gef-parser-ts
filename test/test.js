@@ -503,7 +503,7 @@ describe('GEF syntax shared by all file types (example_cpt.gef variants)', async
     );
     assert.deepEqual(cpt.processed.company, {
       name: 'Boor BV',
-      address: 'Straat 1, Delft',
+      number: 'Straat 1, Delft',
       countryCode: '31',
     });
   });
@@ -1075,6 +1075,128 @@ describe('unusual files', () => {
     );
     assert.deepEqual(bore.processed.userDefined, [
       { id: 129, value: 'A13/007-049', comment: 'Uniek nummer onderzoekspunt' },
+    ]);
+  });
+
+  const typesOf = ({ warnings }) => warnings.map((w) => w.type);
+  const missingTexts = ({ warnings }) =>
+    warnings
+      .filter((w) => w.type === 'missingRequiredItem' && w.header === 'MEASUREMENTTEXT')
+      .map((w) => w.id);
+  const smallCpt = (header, data = '0.5 10\n1.0 20\n') =>
+    parseGefFile(
+      ['#GEFID= 1,1,0', '#REPORTCODE= GEF-CPT-Report,1,1,2', ...header, `#EOH=\n${data}`].join('\n'),
+      'small.gef',
+    );
+  const LENGTH = '#COLUMNINFO= 1, m, lengte, 1';
+  const CONE = '#COLUMNINFO= 2, MPa, qc, 2';
+
+  test('#PROJECTID keeps its number and sub-number', async () => {
+    const cpt = await smallCpt(['#PROJECTID= CO, 342770, 624', LENGTH, CONE]);
+    assert.equal(cpt.processed.projectId, 'CO, 342770, 624');
+  });
+
+  test('#COLUMNINFO lines may be in any order', async () => {
+    const cpt = await smallCpt([CONE, LENGTH, '#COLUMNVOID= 2, 20']);
+    assert.deepEqual(cpt.columnInfo.map((c) => c.name), ['lengte', 'qc']);
+    assert.deepEqual(cpt.data.map((r) => [r.lengte, r.qc]), [[0.5, 10], [1, null]]);
+    assert.ok(!typesOf(cpt).includes('missingColumnInfo'));
+  });
+
+  test('a missing #COLUMNINFO line does not shift the other columns', async () => {
+    const cpt = await smallCpt([LENGTH, '#COLUMNINFO= 3, MPa, qc, 2'], '0.5 7 10\n');
+    assert.equal(cpt.data[0].qc, 10);
+    assert.equal(cpt.data[0]['column 2'], 7);
+    assert.deepEqual(cpt.warnings.filter((w) => w.type === 'missingColumnInfo'), [
+      { type: 'missingColumnInfo', filename: 'small.gef', columnNumber: 2 },
+    ]);
+  });
+
+  test('unusable column numbers leave the columns in the order of their lines', async () => {
+    for (const numbers of [[1, 1], [1, 100000]]) {
+      const cpt = await smallCpt(numbers.map((n, i) => `#COLUMNINFO= ${n}, m, c${i}, ${i + 1}`));
+      assert.deepEqual(cpt.columnInfo.map((c) => c.name), ['c0', 'c1']);
+    }
+  });
+
+  test('header names may be in any case', async () => {
+    const cpt = await smallCpt([
+      '#Zid= 31000, 5',
+      LENGTH.replace('COLUMNINFO', 'ColumnInfo'),
+      CONE,
+    ]);
+    assert.equal(cpt.processed.elevation.surfaceElevation, 5);
+    assert.equal(cpt.columnInfo.length, 2);
+    assert.equal(cpt.data[0].qc, 10);
+  });
+
+  test('binary data gives a warning and no rows', async () => {
+    const cpt = await smallCpt(
+      ['#TESTID= B1', '#LASTSCAN= 3', '#DATAFORMAT= Binary', LENGTH, CONE],
+      '\u0000\u0000#=\u0000?\n\u0000@1 2\n',
+    );
+    assert.equal(cpt.processed.testId, 'B1');
+    assert.deepEqual(cpt.data, []);
+    assert.ok(typesOf(cpt).includes('binaryDataNotSupported'));
+    assert.ok(!typesOf(cpt).includes('scanCountMismatch'));
+  });
+
+  test('inclination in X and Y direction needs text 44', async () => {
+    const x = '#COLUMNINFO= 3, degrees, X, 21';
+    const text9 = '#MEASUREMENTTEXT= 9, maaiveld, niveau';
+    const text44 = '#MEASUREMENTTEXT= 44, evenwijdig aan damwand, X-as';
+    assert.deepEqual(missingTexts(await smallCpt([LENGTH, CONE, text9])), []);
+    assert.deepEqual(missingTexts(await smallCpt([LENGTH, CONE, text9, x])), [44]);
+    assert.deepEqual(missingTexts(await smallCpt([LENGTH, CONE, text9, x, text44])), []);
+  });
+
+  test('a local coordinate or height system needs text 7 or 8', async () => {
+    const text9 = '#MEASUREMENTTEXT= 9, maaiveld, niveau';
+    const local = [LENGTH, CONE, text9, '#XYID= 0, 1, 2', '#ZID= 00000, 5'];
+    assert.deepEqual(missingTexts(await smallCpt(local)), [7, 8]);
+    assert.deepEqual(
+      missingTexts(await smallCpt([...local, '#MEASUREMENTTEXT= 7, hoek, x', '#MEASUREMENTTEXT= 8, deksel, z'])),
+      [],
+    );
+  });
+
+  test('columns that a borehole file adds are kept', async () => {
+    // Example of GEF-BORE-Report, par. 2.4.2
+    const bore = await parseGefFile(
+      [
+        '#GEFID= 1,1,0', '#REPORTCODE= GEF-BORE-Report,1,0,0',
+        '#COLUMNINFO = 1, m, Bovendiepte, 1',
+        '#COLUMNINFO = 2, m, Diepte onderkant, 2',
+        '#COLUMNINFO = 3, -, Benzinegetal, 1000',
+        '#COLUMNSEPARATOR= ;', '#RECORDSEPARATOR= !', '#EOH=',
+        "0.0;1.05;3;'Ks2';!", "1.05;2.48;;'Ks3';!", '',
+      ].join('\n'),
+      'bore.gef',
+    );
+    const column = { name: 'Benzinegetal', unit: '-', quantityNumber: 1000 };
+    assert.deepEqual(bore.layers.map((l) => l.userDefined), [
+      [{ ...column, value: 3 }],
+      [{ ...column, value: null }],
+    ]);
+    assert.equal(bore.layers[0].soilCode, 'Ks2');
+  });
+
+  test('a specimen without a depth has null, not 0', async () => {
+    const bore = await parseGefFile(
+      [
+        '#GEFID= 1,1,0', '#REPORTCODE= GEF-BORE-Report,1,0,0',
+        '#SPECIMENVAR= 1, 2, -, aantal', '#SPECIMENVAR= 11, 0, m, top',
+        '#SPECIMENVAR= 12, 0.5, m, onder', '#SPECIMENVAR= 19, 1.5, m, onder',
+        '#EOH=', '',
+      ].join('\n'),
+      'bore.gef',
+    );
+    assert.deepEqual(
+      bore.processed.specimens.map((s) => [s.depthTop, s.depthBottom]),
+      [[0, 0.5], [null, 1.5]],
+    );
+    assert.deepEqual(bore.warnings.filter((w) => w.type === 'missingSpecimenDepth'), [
+      { type: 'missingSpecimenDepth', filename: 'bore.gef', specimenNumber: 2, missing: ['depthTop'] },
     ]);
   });
 

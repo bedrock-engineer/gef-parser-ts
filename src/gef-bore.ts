@@ -201,6 +201,15 @@ export interface BoreLayer {
   sandPercent?: number | null;
   gravelPercent?: number | null;
   organicPercent?: number | null;
+  /** Columns that are not in the spec, which a file may add */
+  userDefined: Array<UserDefinedValue>;
+}
+
+export interface UserDefinedValue {
+  name: string;
+  unit: string;
+  quantityNumber: number;
+  value: number | null;
 }
 
 /**
@@ -222,8 +231,9 @@ export function formatSpecimenCode(
 // Specimen data structure for bore files
 export interface BoreSpecimen {
   specimenNumber: number; // k (1-200)
-  depthTop: number;
-  depthBottom: number;
+  /** null when the file does not give it */
+  depthTop: number | null;
+  depthBottom: number | null;
   // Numerical properties from SPECIMENVAR
   diameterMonster?: number | null;
   diameterMonstersteekapparaat?: number | null;
@@ -379,10 +389,25 @@ export function parseGefBoreData(
 
     // Default to columns 0 and 1 if not found. A layer without a depth is left
     // out below, with a warning.
-    const depthTop =
-      columnValues[depthTopIdx >= 0 ? depthTopIdx : 0] ?? Number.NaN;
-    const depthBottom =
-      columnValues[depthBottomIdx >= 0 ? depthBottomIdx : 1] ?? Number.NaN;
+    const topIndex = depthTopIdx >= 0 ? depthTopIdx : 0;
+    const bottomIndex = depthBottomIdx >= 0 ? depthBottomIdx : 1;
+    const depthTop = columnValues[topIndex] ?? Number.NaN;
+    const depthBottom = columnValues[bottomIndex] ?? Number.NaN;
+
+    const specQuantities = new Set<number>(Object.values(BORE_LAYER_QUANTITY));
+    const userDefined = columnInfo
+      .map(({ name, unit, quantityNumber }, index) => ({
+        name,
+        unit,
+        quantityNumber,
+        value: columnValues[index] ?? null,
+      }))
+      .filter(
+        ({ quantityNumber }, index) =>
+          !specQuantities.has(quantityNumber) &&
+          index !== topIndex &&
+          index !== bottomIndex,
+      );
 
     const { soilCode, additionalCodes, soil, soilText, details, remark } =
       decodeBoreLayer(textParts);
@@ -404,6 +429,7 @@ export function parseGefBoreData(
       organicPercent: getValueByQuantity(BORE_LAYER_QUANTITY.ORGANIC_PERCENT),
       sandMedian: getValueByQuantity(BORE_LAYER_QUANTITY.SAND_MEDIAN),
       gravelMedian: getValueByQuantity(BORE_LAYER_QUANTITY.GRAVEL_MEDIAN),
+      userDefined,
     };
   });
 
@@ -443,6 +469,28 @@ export function parseGefBoreData(
     headers,
     warnings,
   };
+}
+
+/** Warn about each specimen without a top or bottom depth */
+export function checkSpecimenDepths(
+  filename: string,
+  specimens: Array<BoreSpecimen>,
+): Array<GefWarning> {
+  return specimens.flatMap((specimen) => {
+    const missing = (["depthTop", "depthBottom"] as const).filter(
+      (key) => specimen[key] === null,
+    );
+    return missing.length > 0
+      ? [
+          {
+            type: "missingSpecimenDepth" as const,
+            filename,
+            specimenNumber: specimen.specimenNumber,
+            missing,
+          },
+        ]
+      : [];
+  });
 }
 
 export function parseGefBoreSpecimens(
@@ -507,8 +555,8 @@ export function parseGefBoreSpecimens(
 
     const specimen: BoreSpecimen = {
       specimenNumber: k,
-      depthTop: depthTopVar?.value ?? 0,
-      depthBottom: depthBottomVar?.value ?? 0,
+      depthTop: depthTopVar?.value ?? null,
+      depthBottom: depthBottomVar?.value ?? null,
       diameterMonster: diameterMonsterVar?.value ?? null,
       diameterMonstersteekapparaat: diameterApparaatVar?.value ?? null,
       monstercode: monstercodeText?.value,

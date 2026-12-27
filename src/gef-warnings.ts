@@ -56,6 +56,19 @@ interface MissingColumnInfoQuantityWarning {
   count: number;
 }
 
+/** A column of the data block has no #COLUMNINFO line; it is named "column 3" */
+interface MissingColumnInfoWarning {
+  type: "missingColumnInfo";
+  filename: string;
+  columnNumber: number;
+}
+
+/** The data block is binary, which is not supported: only the header is read */
+interface BinaryDataNotSupportedWarning {
+  type: "binaryDataNotSupported";
+  filename: string;
+}
+
 // -- Data parsing warnings (CPT, BORE, DISS) --
 
 interface InvalidNumberWarning {
@@ -108,6 +121,14 @@ interface InvertedDepthWarning {
   depthBottom: number;
 }
 
+/** A specimen has no top or bottom depth, which is then null */
+interface MissingSpecimenDepthWarning {
+  type: "missingSpecimenDepth";
+  filename: string;
+  specimenNumber: number;
+  missing: Array<"depthTop" | "depthBottom">;
+}
+
 // -- CPT/DISS header warnings --
 
 interface DuplicateQuantityWarning {
@@ -145,12 +166,15 @@ export type GefWarning =
   | UnknownCoordinateSystemWarning
   | ZidWithoutHeightWarning
   | MissingColumnInfoQuantityWarning
+  | MissingColumnInfoWarning
+  | BinaryDataNotSupportedWarning
   | InvalidNumberWarning
   | MissingColumnTextHeaderWarning
   | MissingColumnsWarning
   | ExtraColumnsWarning
   | InvalidDepthWarning
   | InvertedDepthWarning
+  | MissingSpecimenDepthWarning
   | DuplicateQuantityWarning
   | MissingRequiredColumnWarning
   | ColumnMinMaxExceededWarning;

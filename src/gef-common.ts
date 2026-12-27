@@ -1,6 +1,7 @@
 import z from "zod";
 import { convertToWGS84, type WGS84Coords } from "./coordinates.js";
 import {
+  checkSpecimenDepths,
   parseGefBoreData,
   processBoreMetadata,
   type GefBoreData,
@@ -135,7 +136,8 @@ export interface ProcessedElevation {
 
 export interface ProcessedCompany {
   name: string;
-  address: string | undefined;
+  /** Identifies the company in its country, e.g. a VAT number */
+  number: string | undefined;
   countryCode: string | undefined;
 }
 
@@ -530,7 +532,7 @@ export function processCommonFields(
   const company: ProcessedCompany | null = headers.COMPANYID
     ? {
         name: headers.COMPANYID.name,
-        address: headers.COMPANYID.address,
+        number: headers.COMPANYID.number,
         countryCode: headers.COMPANYID.countryCode,
       }
     : null;
@@ -701,7 +703,12 @@ function generateCommonWarnings(
 ): Array<GefWarning> {
   const warnings = checkRequiredItems(filename, fileType, headers);
 
-  if (headers.LASTSCAN !== undefined && headers.LASTSCAN !== recordCount) {
+  if (/^binary/i.test(headers.DATAFORMAT ?? "")) {
+    warnings.push({ type: "binaryDataNotSupported", filename });
+  } else if (
+    headers.LASTSCAN !== undefined &&
+    headers.LASTSCAN !== recordCount
+  ) {
     warnings.push({
       type: "scanCountMismatch",
       filename,
@@ -764,6 +771,17 @@ function generateCommonWarnings(
       const count = missingQuantityNumbers.length;
       warnings.push({ type: "missingColumnInfoQuantity", filename, count });
     }
+
+    const declared = new Set(rawColumnInfo.map(([colNum]) => Number(colNum)));
+    for (const { colNum } of headers.COLUMNINFO ?? []) {
+      if (!declared.has(colNum)) {
+        warnings.push({
+          type: "missingColumnInfo",
+          filename,
+          columnNumber: colNum,
+        });
+      }
+    }
   }
 
   return warnings;
@@ -783,12 +801,9 @@ async function ensureWasmInitialized() {
 // as private-use characters.
 const PRIVATE_USE_START = 0xe000;
 
-function protectEscapes(content: string): string {
-  const [header = ""] = content.split(/#\s*EOH\s*=/i, 1);
-  return (
-    header.replace(/\\([\\,#=])/g, (_, char: string) =>
-      String.fromCharCode(PRIVATE_USE_START + char.charCodeAt(0)),
-    ) + content.slice(header.length)
+function protectEscapes(header: string): string {
+  return header.replace(/\\([\\,#=])/g, (_, char: string) =>
+    String.fromCharCode(PRIVATE_USE_START + char.charCodeAt(0)),
   );
 }
 
@@ -811,16 +826,23 @@ function tokenize(gefContent: string): {
       headers: z.map(z.string(), z.array(z.array(z.string()))),
     }),
   });
+  const [header = ""] = content.split(/#\s*EOH\s*=/i, 1);
+  // Binary data can't be read as text
+  const rest = /#\s*DATAFORMAT\s*=\s*BINARY/i.test(header)
+    ? "#EOH=\n"
+    : content.slice(header.length);
   const { data, headers } = gefToMapSchema.parse(
-    parse_gef_wasm(protectEscapes(content)),
+    parse_gef_wasm(protectEscapes(header) + rest),
   );
 
   const headersMap: GEFHeadersMap = new Map();
-  for (const [header, entries] of headers.headers) {
-    headersMap.set(
-      header,
-      entries.map((entry) => entry.map(restoreEscapes)),
-    );
+  for (const [name, entries] of headers.headers) {
+    // Names may be in any case: "#ColumnInfo"
+    const key = name.toUpperCase();
+    headersMap.set(key, [
+      ...(headersMap.get(key) ?? []),
+      ...entries.map((entry) => entry.map(restoreEscapes)),
+    ]);
   }
 
   return { data, headersMap };
@@ -884,6 +906,7 @@ export async function parseGefFile(
         ),
       ];
       const processed = processBoreMetadata(filename, headers);
+      warnings.push(...checkSpecimenDepths(filename, processed.specimens));
 
       return {
         fileType,

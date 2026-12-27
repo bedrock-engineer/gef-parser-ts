@@ -137,6 +137,10 @@ processed.remarks; // CPT and DISS: string[]
 processed.columnFormulas; // CPT and DISS: how columns were calculated, same shape as userDefined
 ```
 
+Columns that a borehole file adds to those of the spec are in `userDefined` of each layer: `[{ name: "Benzinegetal", unit: "-", quantityNumber: 1000, value: 3 }]`.
+
+Binary data (`#DATAFORMAT= BINARY`) is not supported: only the header is read, with a `binaryDataNotSupported` warning.
+
 ### Types
 
 Types are exported from the main entry point:

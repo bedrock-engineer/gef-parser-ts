@@ -27,6 +27,26 @@ const isCpt11 = (headers: Headers) => {
 const isNen5104 = ({ MEASUREMENTCODE }: Headers) =>
   /NEN\s*5104/i.test(MEASUREMENTCODE?.code ?? "");
 
+// The report types share the numbers of these texts
+const LOCAL_SYSTEM: ReadonlyArray<RequiredItem> = [
+  {
+    header: "MEASUREMENTTEXT",
+    id: 7,
+    description: "Own coordinate system",
+    when: ({ XYID }) => XYID?.coordinateSystem === "00000",
+  },
+  {
+    header: "MEASUREMENTTEXT",
+    id: 8,
+    description: "Own reference level",
+    when: ({ ZID }) => ZID?.code === "00000",
+  },
+];
+
+// Section 3.7: only with inclination in X and Y direction (quantities 21, 22)
+const hasInclinationXY = ({ COLUMNINFO = [] }: Headers) =>
+  COLUMNINFO.some(({ quantityNumber }) => [21, 22].includes(quantityNumber));
+
 const text = (
   id: number,
   description: string,
@@ -55,12 +75,21 @@ const COMMON: ReadonlyArray<RequiredItem> = [
     // GEF-CPT-Report 1.0.0 used #PROCEDURECODE for this
     when: (headers) => !getReportCode(headers),
   },
+  ...LOCAL_SYSTEM,
 ];
 
 /** Compulsory items per report type (the bold items in the GEF specs) */
 const REQUIRED: Record<GefFileType, ReadonlyArray<RequiredItem>> = {
   // GEF-CPT-Report, section 3.1
-  CPT: [...COMMON, text(9, "Fixed horizontal level", isCpt11)],
+  CPT: [
+    ...COMMON,
+    text(9, "Fixed horizontal level", isCpt11),
+    text(
+      44,
+      "Orientation of X axis of inclination measurement",
+      hasInclinationXY,
+    ),
+  ],
   // GEF-DISS-Report 1.0.0, section 3.1
   DISS: [
     ...COMMON,
