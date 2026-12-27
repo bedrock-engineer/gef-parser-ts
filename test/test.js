@@ -1032,18 +1032,47 @@ describe('unusual files', () => {
     assert.equal(specimens[0].geroerdOngeroerd, 'O');
   });
 
-  test('texts with the same description do not overwrite each other', async () => {
-    const { texts } = (await parse(
-      'example_cpt.gef',
+  test('remarks and column formulas are lists', async () => {
+    const lines = [
       '#MEASUREMENTTEXT= 23, tweede, opmerking',
       '#MEASUREMENTTEXT= 22, eerste, opmerking',
       '#MEASUREMENTTEXT= 30, qt, formule',
+      '#MEASUREMENTTEXT= 31, -, formule',
       '#MEASUREMENTTEXT= 35, du, formule',
-    )).processed;
-    assert.equal(texts.remarks.value, 'eerste');
-    assert.equal(texts.remarks2.value, 'tweede');
-    assert.equal(texts.calculationFormulaOrReferenceForColumnNumber.value, 'qt');
-    assert.equal(texts.calculationFormulaOrReferenceForColumnNumber6.value, 'du');
+    ];
+    const cpt = await parse('example_cpt.gef', ...lines);
+    const diss = await parseGefFile(
+      ['#GEFID= 1,0,0', '#REPORTCODE= GEF-DISS-Report,1,0,0', ...lines, '#EOH=', ''].join('\n'),
+      'diss.gef',
+    );
+    for (const { processed } of [cpt, diss]) {
+      assert.deepEqual(processed.remarks, ['eerste', 'tweede']);
+      assert.deepEqual(processed.columnFormulas, ['qt', 'du']);
+      assert.ok(!Object.values(processed.texts).some((t) => [22, 23, 30, 35].includes(t.metadata.id)));
+    }
+  });
+
+  test('texts without a meaning in the spec are listed with their comment', async () => {
+    const cpt = await parse(
+      'example_cpt.gef',
+      '#MEASUREMENTTEXT= 24, V3.54-01, CPTest version used',
+      '#MEASUREMENTTEXT= 129, 2 cm, Depth scan step',
+      '#MEASUREMENTTEXT= 40, 2021, 5, 3, eigen datum',
+      '#MEASUREMENTTEXT= 1100, HDPE, filter',
+    );
+    assert.deepEqual(cpt.processed.userDefined, [
+      { id: 24, value: 'V3.54-01', comment: 'CPTest version used' },
+      { id: 129, value: '2 cm', comment: 'Depth scan step' },
+      { id: 40, value: '2021-05-03', comment: 'eigen datum' },
+    ]);
+    // Example of GEF-BORE-Report, par. 2.4.5
+    const bore = await parse(
+      'example_bore.gef',
+      '#MEASUREMENTTEXT = 129, A13/007-049, Uniek nummer onderzoekspunt',
+    );
+    assert.deepEqual(bore.processed.userDefined, [
+      { id: 129, value: 'A13/007-049', comment: 'Uniek nummer onderzoekspunt' },
+    ]);
   });
 
   test('a #CHILD that cannot be read gives a warning, not an error', async () => {

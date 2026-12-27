@@ -34,9 +34,6 @@ export function getMeasurementVarKey(
 /**
  * Get translation key for a MEASUREMENTTEXT ID
  * Uses the English description from metadata to generate a camelCase key
- *
- * The spec gives some descriptions to several ids: 22 and 23 are both "remarks".
- * The first has the plain key, the next ones are numbered: "remarks2".
  */
 export function getMeasurementTextKey(
   id: number,
@@ -46,11 +43,5 @@ export function getMeasurementTextKey(
   if (!item) {
     return null;
   }
-  // Integer keys are in ascending order
-  const sameDescription = Object.keys(metadata).filter(
-    (other) => metadata[Number(other)]?.description === item.description,
-  );
-  const position = sameDescription.indexOf(String(id));
-  const key = descriptionToKey(item.description);
-  return position > 0 ? `${key}${position + 1}` : key;
+  return descriptionToKey(item.description);
 }

@@ -65,6 +65,37 @@ export interface ProcessedText {
   metadata: ProcessedItemMetadata;
 }
 
+/** A #MEASUREMENTTEXT with a number the spec gives no meaning */
+export interface UserDefinedText {
+  id: number;
+  value: string;
+  /** What the file itself says it is, e.g. "Depth scan step" */
+  comment: string | undefined;
+}
+
+const hasValue = ({ value }: MeasurementText) => value !== "" && value !== "-";
+
+/** The texts with a number that is in none of the spec's tables */
+export function getUserDefinedTexts(
+  texts: Array<MeasurementText> = [],
+  specTables: ReadonlyArray<object>,
+): Array<UserDefinedText> {
+  return texts
+    .filter((text) => hasValue(text) && !specTables.some((t) => text.id in t))
+    .map(({ id, value, comment }) => ({ id, value, comment }));
+}
+
+/** Values of the texts with these numbers, which all hold the same thing */
+export function getTextList(
+  texts: Array<MeasurementText> = [],
+  ids: ReadonlyArray<number>,
+): Array<string> {
+  return texts
+    .filter((text) => hasValue(text) && ids.includes(text.id))
+    .sort((a, b) => a.id - b.id)
+    .map(({ value }) => value);
+}
+
 /**
  * Value of a text that may hold one of `codes`. After a code all is comment,
  * even if that has commas itself: "MMET, hoogte, bepaling".
@@ -140,6 +171,18 @@ export interface ProcessedMetadataBase {
   comments: Array<string>;
   measurements: Record<string, ProcessedMeasurement>;
   texts: Record<string, ProcessedText>;
+  /** Texts with a number that is reserved or free to use in the spec */
+  userDefined: Array<UserDefinedText>;
+}
+
+/** The texts of a CPT or dissipation test, which use the same numbers */
+export interface ProcessedCptTexts {
+  texts: Record<string, ProcessedText>;
+  /** #MEASUREMENTTEXT 22 and 23 */
+  remarks: Array<string>;
+  /** How columns were calculated: #MEASUREMENTTEXT 30-35 */
+  columnFormulas: Array<string>;
+  userDefined: Array<UserDefinedText>;
 }
 
 export interface ProcessedColumn {
@@ -150,7 +193,8 @@ export interface ProcessedColumn {
   descriptionNl: string;
 }
 
-export interface ProcessedCptMetadata extends ProcessedMetadataBase {
+export interface ProcessedCptMetadata
+  extends ProcessedMetadataBase, ProcessedCptTexts {
   fileType: "CPT";
   extension: GefExtension;
   columns: Record<string, ProcessedColumn>;
@@ -164,7 +208,8 @@ export interface ProcessedBoreMetadata extends ProcessedMetadataBase {
   children: Array<Child>;
 }
 
-export interface ProcessedDissMetadata extends ProcessedMetadataBase {
+export interface ProcessedDissMetadata
+  extends ProcessedMetadataBase, ProcessedCptTexts {
   fileType: "DISS";
   columns: Record<string, ProcessedColumn>;
   parent: Parent | undefined;
@@ -421,7 +466,7 @@ export function processCommonFields(
   filename: string,
   fileType: GefFileType,
   headers: GefCptHeaders | GefBoreHeaders | GefDissHeaders,
-): Omit<ProcessedMetadataBase, "measurements" | "texts"> {
+): Omit<ProcessedMetadataBase, "measurements" | "texts" | "userDefined"> {
   // Build location sub-object
   let location: ProcessedLocation | null = null;
   if (headers.XYID) {

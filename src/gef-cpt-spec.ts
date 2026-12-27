@@ -826,6 +826,8 @@ export const cptMeasurementVariables = {
     dataType: "float",
   },
 };
+// The numbers that GEF-CPT-Report reserves "for future use" (12-19, 24-29 and
+// 36-40) are left out: they have no meaning except the one a file gives them.
 export const cptMeasurementTextVariables = {
   1: {
     description: "Client",
@@ -909,62 +911,6 @@ export const cptMeasurementTextVariables = {
     example: "Heavy rain during test, vibrations from nearby construction",
   },
 
-  12: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  13: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  14: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  15: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  16: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  17: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  18: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  19: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
   20: {
     description: "Correction method for zero drift",
     descriptionNl: "Correctiemethode voor nuldrift",
@@ -991,48 +937,6 @@ export const cptMeasurementTextVariables = {
     descriptionNl: "Opmerkingen",
     category: "general",
     example: "Groundwater encountered at 3.2m depth",
-  },
-
-  24: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  25: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  26: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  27: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  28: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  29: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
   },
 
   30: {
@@ -1077,41 +981,6 @@ export const cptMeasurementTextVariables = {
     descriptionNl: "Berekeningsformule of referentie voor kolomnummer",
     category: "calculations",
     example: "Normalized cone resistance = (qc - σvo) / σ'vo",
-  },
-
-  36: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  37: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  38: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  39: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
-  },
-
-  40: {
-    description: "Reserved for future use",
-    descriptionNl: "Gereserveerd voor toekomstig gebruik",
-    category: "reserved",
-    example: null,
   },
 
   41: {

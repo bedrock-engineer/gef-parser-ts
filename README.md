@@ -128,6 +128,15 @@ layer.description; // the driller's free-text remark
 
 Every variant additionally has `headers`, `warnings: GefWarning[]`, and `processed` metadata.
 
+`processed.texts` holds the `#MEASUREMENTTEXT` lines that the spec gives a meaning, by name. Lines with a reserved or free number are in `processed.userDefined`, with the comment that says what they are:
+
+```typescript
+// #MEASUREMENTTEXT= 24, V3.54-01, CPTest version used
+processed.userDefined; // [{ id: 24, value: "V3.54-01", comment: "CPTest version used" }]
+processed.remarks; // CPT and DISS: string[]
+processed.columnFormulas; // CPT and DISS: string[], how columns were calculated
+```
+
 ### Types
 
 Types are exported from the main entry point:

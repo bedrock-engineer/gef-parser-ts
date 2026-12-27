@@ -3,7 +3,9 @@ import {
   buildColumnMap,
   checkColumnMinMax,
   checkDuplicateQuantities,
+  getTextList,
   getTextValue,
+  getUserDefinedTexts,
   hasColumnText,
   parseGefRecords,
   processCommonFields,
@@ -13,6 +15,7 @@ import type {
   ProcessedText,
   GEFHeadersMap,
   ProcessedCptMetadata,
+  ProcessedCptTexts,
 } from "./gef-common.js";
 import {
   cptColumnQuantities,
@@ -91,9 +94,6 @@ export function processCptMetadata(
   const measurementVarMetadata =
     getCptMeasurementVariablesForExtension(extension);
 
-  const measurementTextMetadata =
-    getCptMeasurementTextVariablesForExtension(extension);
-
   // Process all MEASUREMENTVAR values into human-readable format with metadata
   const measurements: Record<string, ProcessedMeasurement> = {};
   if (headers.MEASUREMENTVAR) {
@@ -136,47 +136,6 @@ export function processCptMetadata(
     }
   }
 
-  // Process all MEASUREMENTTEXT values into human-readable format with metadata
-  const texts: Record<string, ProcessedText> = {};
-  if (headers.MEASUREMENTTEXT) {
-    for (const mt of headers.MEASUREMENTTEXT) {
-      const textInfo =
-        measurementTextMetadata[mt.id as keyof typeof measurementTextMetadata];
-
-      // `as` assertion gives false security here
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      if (!textInfo) {
-        continue;
-      }
-
-      const measurementTextKey = getMeasurementTextKey(
-        mt.id,
-        measurementTextMetadata,
-      );
-      if (measurementTextKey) {
-        const { value, decoded } = decodeMeasurementText(mt, extension);
-
-        texts[measurementTextKey] = {
-          value,
-          decoded,
-          metadata: {
-            id: mt.id,
-            category: textInfo.category,
-            description: textInfo.description,
-            descriptionNl:
-              "descriptionNl" in textInfo
-                ? (textInfo as { descriptionNl?: string }).descriptionNl
-                : undefined,
-            required:
-              "required" in textInfo
-                ? (textInfo as { required?: boolean }).required
-                : undefined,
-          },
-        };
-      }
-    }
-  }
-
   return {
     ...common,
     fileType: "CPT",
@@ -185,7 +144,72 @@ export function processCptMetadata(
     preExcavationLayers: parsePreExcavationLayers(headers),
     children: headers.CHILD ?? [],
     measurements,
+    ...processCptTexts(headers.MEASUREMENTTEXT, extension),
+  };
+}
+
+const REMARK_IDS = [22, 23];
+const COLUMN_FORMULA_IDS = [30, 31, 32, 33, 34, 35];
+
+/** Process the #MEASUREMENTTEXT values of a CPT or dissipation test */
+export function processCptTexts(
+  measurementTexts: Array<MeasurementText> = [],
+  extension: GefExtension = "standard",
+): ProcessedCptTexts {
+  const measurementTextMetadata =
+    getCptMeasurementTextVariablesForExtension(extension);
+
+  // Process all MEASUREMENTTEXT values into human-readable format with metadata
+  const listIds = new Set([...REMARK_IDS, ...COLUMN_FORMULA_IDS]);
+  const texts: Record<string, ProcessedText> = {};
+  for (const mt of measurementTexts) {
+    const textInfo =
+      measurementTextMetadata[mt.id as keyof typeof measurementTextMetadata];
+
+    // `as` assertion gives false security here
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    if (!textInfo || listIds.has(mt.id)) {
+      continue;
+    }
+
+    const measurementTextKey = getMeasurementTextKey(
+      mt.id,
+      measurementTextMetadata,
+    );
+    if (measurementTextKey) {
+      const { value, decoded } = decodeMeasurementText(mt, extension);
+
+      texts[measurementTextKey] = {
+        value,
+        decoded,
+        metadata: {
+          id: mt.id,
+          category: textInfo.category,
+          description: textInfo.description,
+          descriptionNl:
+            "descriptionNl" in textInfo
+              ? (textInfo as { descriptionNl?: string }).descriptionNl
+              : undefined,
+          required:
+            "required" in textInfo
+              ? (textInfo as { required?: boolean }).required
+              : undefined,
+        },
+      };
+    }
+  }
+
+  return {
     texts,
+    remarks: getTextList(measurementTexts, REMARK_IDS),
+    columnFormulas: getTextList(measurementTexts, COLUMN_FORMULA_IDS),
+    userDefined: getUserDefinedTexts(measurementTexts, [
+      cptMeasurementTextVariables,
+      broMeasurementTextVariables,
+      votbMeasurementTextVariables,
+      klasse1MeasurementTextVariables,
+      belgianMeasurementTextVariables,
+    ]),
   };
 }
 
@@ -341,7 +365,7 @@ export function findCptMeasurementVariable(
  * Decode a standardized code for a CPT measurement text variable
  * Returns formatted string like "Measured, surveying (MMET)" or the original text if no match
  */
-export function decodeMeasurementText(
+function decodeMeasurementText(
   text: MeasurementText,
   extension: GefExtension = "standard",
 ): Pick<ProcessedText, "value" | "decoded"> {

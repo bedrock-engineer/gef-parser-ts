@@ -404,28 +404,41 @@ const measurementVarSchema = z
 export type MeasurementVar = z.infer<typeof measurementVarSchema>;
 
 /**
- * Value of a #MEASUREMENTTEXT or #SPECIMENTEXT, from the fields after the id.
+ * Value and comment of a #MEASUREMENTTEXT or #SPECIMENTEXT, from the fields
+ * after the id.
  *
  * The last field is a comment, and what comes before it is the value, which may
  * hold commas: "Wilde,W.de, beschrijver lagen". Two kinds of value are known by
  * their form, whatever follows them: dates, and the BRO's organisations, which
  * end in a KvK number and maybe a country code ("Bronhouder, 52605825, 31").
  */
-function joinTextValue(fields: Array<string>): string {
+function splitTextValue(fields: Array<string>): {
+  value: string;
+  comment?: string | undefined;
+} {
+  const commentFrom = (index: number) =>
+    fields.slice(index).filter(Boolean).join(", ") || undefined;
+
   const [first = "", second = "", third = ""] = fields;
   if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(first)) {
-    return first;
+    return { value: first, comment: commentFrom(1) };
   }
   if (/^\d{4},\d{1,2},\d{1,2}$/.test([first, second, third].join(","))) {
-    return [first, second.padStart(2, "0"), third.padStart(2, "0")].join("-");
+    return {
+      value: [first, second.padStart(2, "0"), third.padStart(2, "0")].join("-"),
+      comment: commentFrom(3),
+    };
   }
   if (/,\d{8}(,\d{1,3})?$/.test(fields.join(","))) {
-    return fields.join(", ");
+    return { value: fields.join(", "), comment: undefined };
   }
   const isCommentEmpty = fields.length > 1 && fields.at(-1) === "";
   const parts =
     isCommentEmpty || fields.length === 1 ? fields : fields.slice(0, -1);
-  return parts.join(", ").replace(/[,\s]+$/, "");
+  return {
+    value: parts.join(", ").replace(/[,\s]+$/, ""),
+    comment: commentFrom(parts.length),
+  };
 }
 
 const measurementTextSchema = z
@@ -437,7 +450,7 @@ const measurementTextSchema = z
     id: z.coerce.number().int().parse(arr[0]),
     text: arr[1] ?? "",
     extra: arr.slice(2),
-    value: joinTextValue(arr.slice(1)),
+    ...splitTextValue(arr.slice(1)),
   }))
   .pipe(
     z.object({
@@ -445,6 +458,7 @@ const measurementTextSchema = z
       text: z.string(),
       extra: z.array(z.string()),
       value: z.string(),
+      comment: z.string().optional(),
     }),
   );
 
@@ -491,7 +505,7 @@ const specimenTextSchema = z
     id,
     text,
     extra,
-    value: joinTextValue([text, ...extra]),
+    ...splitTextValue([text, ...extra]),
   }))
   .pipe(
     z.object({
@@ -499,6 +513,7 @@ const specimenTextSchema = z
       text: z.string(),
       extra: z.array(z.string()),
       value: z.string(),
+      comment: z.string().optional(),
     }),
   );
 

@@ -8,12 +8,8 @@ import {
   type GEFHeadersMap,
   type ProcessedMeasurement,
   type ProcessedDissMetadata,
-  type ProcessedText,
 } from "./gef-common.js";
-import {
-  getMeasurementTextKey,
-  getMeasurementVarKey,
-} from "./gef-measurement-mappings.js";
+import { getMeasurementVarKey } from "./gef-measurement-mappings.js";
 import {
   parseGefDissHeaders,
   type ColumnInfo,
@@ -21,10 +17,9 @@ import {
 } from "./gef-schemas.js";
 import {
   cptMeasurementVariables,
-  cptMeasurementTextVariables,
   dissColumnQuantities,
 } from "./gef-cpt-spec.js";
-import { decodeMeasurementText } from "./gef-cpt.js";
+import { processCptTexts } from "./gef-cpt.js";
 import type { GefWarning } from "./gef-warnings.js";
 
 export type DissRow = Record<string, number | string | null>;
@@ -111,52 +106,13 @@ export function processDissMetadata(
     }
   }
 
-  const texts: Record<string, ProcessedText> = {};
-
-  if (headers.MEASUREMENTTEXT) {
-    for (const mt of headers.MEASUREMENTTEXT) {
-      const textInfo =
-        cptMeasurementTextVariables[
-          mt.id as keyof typeof cptMeasurementTextVariables
-        ];
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      if (!textInfo) {
-        continue;
-      }
-      const measurementTextKey = getMeasurementTextKey(
-        mt.id,
-        cptMeasurementTextVariables,
-      );
-      if (measurementTextKey) {
-        const { value, decoded } = decodeMeasurementText(mt);
-        texts[measurementTextKey] = {
-          value,
-          decoded,
-          metadata: {
-            id: mt.id,
-            category: textInfo.category,
-            description: textInfo.description,
-            descriptionNl:
-              "descriptionNl" in textInfo
-                ? (textInfo as { descriptionNl?: string }).descriptionNl
-                : undefined,
-            required:
-              "required" in textInfo
-                ? (textInfo as { required?: boolean }).required
-                : undefined,
-          },
-        };
-      }
-    }
-  }
-
   return {
     ...common,
     fileType: "DISS",
     columns: buildColumnMap(columnInfo, dissColumnQuantities),
     parent: headers.PARENT,
     measurements,
-    texts,
+    ...processCptTexts(headers.MEASUREMENTTEXT),
   };
 }
 

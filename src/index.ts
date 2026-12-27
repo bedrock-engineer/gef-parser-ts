@@ -20,6 +20,7 @@ export type {
   ProcessedItemMetadata,
   ProcessedMeasurement,
   ProcessedText,
+  UserDefinedText,
 } from "./gef-common.js";
 
 export type { GefCptData, PreExcavationLayer } from "./gef-cpt.js";
