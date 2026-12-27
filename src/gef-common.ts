@@ -145,6 +145,8 @@ export interface ProcessedMetadataBase {
   filename: string;
   fileType: GefFileType;
   projectId: string | undefined;
+  /** #PROJECTNAME; some files give the name in a #MEASUREMENTTEXT instead */
+  projectName: string | undefined;
   testId: string | undefined;
   company: ProcessedCompany | null;
   startDate: string | undefined;
@@ -563,6 +565,7 @@ export function processCommonFields(
     filename,
     fileType,
     projectId: headers.PROJECTID,
+    projectName: headers.PROJECTNAME,
     testId: headers.TESTID,
     company,
     startDate: headers.STARTDATE ? formatGefDate(headers.STARTDATE) : undefined,

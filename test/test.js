@@ -1181,6 +1181,29 @@ describe('unusual files', () => {
     assert.equal(bore.layers[0].soilCode, 'Ks2');
   });
 
+  test('#PROJECTNAME is read', async () => {
+    const cpt = await smallCpt(['#PROJECTNAME= Brug, fase 2', LENGTH, CONE]);
+    assert.equal(cpt.processed.projectName, 'Brug, fase 2');
+  });
+
+  test('specimens beyond the declared number are kept', async () => {
+    const numbers = async (...lines) => {
+      const bore = await parseGefFile(
+        ['#GEFID= 1,1,0', '#REPORTCODE= GEF-BORE-Report,1,0,0', ...lines, '#EOH=', ''].join('\n'),
+        'bore.gef',
+      );
+      return bore.processed.specimens.map((s) => s.specimenNumber);
+    };
+    const first = '#SPECIMENVAR= 11, 1, m, top';
+    const third = '#SPECIMENTEXT= 25, T4, code';
+    const last = '#SPECIMENTEXT= 1410, D, methode';
+    assert.deepEqual(await numbers('#SPECIMENVAR= 1, 1, -, aantal', first, third), [1, 3]);
+    assert.deepEqual(await numbers(first, last), [1, 200]);
+    assert.deepEqual(await numbers('#SPECIMENVAR= 1, 2, -, aantal', first), [1, 2]);
+    assert.deepEqual(await numbers('#SPECIMENTEXT= 1, folie, opm', '#SPECIMENVAR= 18, -, m, top'), []);
+    assert.equal((await numbers('#SPECIMENVAR= 1, 1e9, -, aantal')).length, 200);
+  });
+
   test('a specimen without a depth has null, not 0', async () => {
     const bore = await parseGefFile(
       [

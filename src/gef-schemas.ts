@@ -559,6 +559,11 @@ const gefBaseHeadersSchema = z.object({
     .optional()
     .transform((arr) => arr?.[0]?.filter(Boolean).join(", ")),
 
+  PROJECTNAME: z
+    .array(stringArray)
+    .optional()
+    .transform((arr) => arr?.[0]?.filter(Boolean).join(", ")),
+
   TESTID: z
     .array(stringArray)
     .optional()

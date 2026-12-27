@@ -266,6 +266,14 @@ function getSpecimenVarId(
   return specimenVarOffsets[property] + propertiesPerSpecimen * k;
 }
 
+// The spec has ids for this many
+const MAX_SPECIMENS = 200;
+
+/** The specimen that a SPECIMENVAR or SPECIMENTEXT id is about; 0 if none */
+function getSpecimenNumber(id: number): number {
+  return Math.max(0, Math.floor((id - 4) / propertiesPerSpecimen));
+}
+
 // N + Offsets for SPECIMENTEXT IDs
 const specimentTextOffsets = {
   monstercode: 4,
@@ -499,14 +507,20 @@ export function parseGefBoreSpecimens(
   const specimenVars = headers.SPECIMENVAR ?? [];
   const specimenTexts = headers.SPECIMENTEXT ?? [];
 
-  // Get number of specimens from SPECIMENVAR id=1
-  const countVar = specimenVars.find((v) => v.id === 1);
-  const specimenCount =
-    countVar?.value !== undefined ? Math.floor(countVar.value) : 0;
-
-  if (specimenCount === 0) {
-    return [];
-  }
+  // SPECIMENVAR id 1 declares the number of specimens, but it can be missing or
+  // too low, so those with a value of their own are listed as well
+  const declared = specimenVars.find((v) => v.id === 1)?.value ?? 0;
+  const withValue = new Set(
+    [...specimenVars, ...specimenTexts]
+      .filter(
+        ({ value }) => value !== undefined && !["", "-"].includes(`${value}`),
+      )
+      .map(({ id }) => getSpecimenNumber(id)),
+  );
+  const specimenNumbers = Array.from(
+    { length: MAX_SPECIMENS },
+    (_, index) => index + 1,
+  ).filter((k) => k <= declared || withValue.has(k));
 
   const varMap = new Map<number, SpecimenVar>();
   for (const v of specimenVars) {
@@ -531,7 +545,7 @@ export function parseGefBoreSpecimens(
 
   const specimens: Array<BoreSpecimen> = [];
 
-  for (let k = 1; k <= specimenCount; k++) {
+  for (const k of specimenNumbers) {
     const depthTopVar = varMap.get(getSpecimenVarId(k, "depthTop"));
     const depthBottomVar = varMap.get(getSpecimenVarId(k, "depthBottom"));
     const diameterMonsterVar = varMap.get(
