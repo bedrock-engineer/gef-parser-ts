@@ -215,9 +215,45 @@ export type ProcessedMetadata =
 
 // -- Shared data-parsing helpers --
 
+interface GefRecord {
+  text: string;
+  /** Line of the file that it starts on, from 1 */
+  line: number;
+}
+
+/**
+ * Split the data block into its records, without the empty ones.
+ * `firstLine` is the line of the file that the data block starts on.
+ */
+export function splitRecords(
+  dataString: string,
+  // Per GEF spec the default is CR/LF, but files with only LF are common
+  separator: string | RegExp = /\r?\n/,
+  firstLine = 1,
+): Array<GefRecord> {
+  const countLines = (text: string) => text.split("\n").length - 1;
+  // Records without a line break in the separator are often on lines of their own
+  const linesInSeparator =
+    typeof separator === "string" ? countLines(separator) : 1;
+
+  const records: Array<GefRecord> = [];
+  let line = firstLine;
+  for (const part of dataString.split(separator)) {
+    const text = part.trim();
+    if (text !== "") {
+      const leading = part.slice(0, part.length - part.trimStart().length);
+      records.push({ text, line: line + countLines(leading) });
+    }
+    line += countLines(part) + linesInSeparator;
+  }
+  return records;
+}
+
 interface ParseRecordsConfig {
   columnSeparator: string | RegExp;
-  recordSeparator: string | RegExp;
+  recordSeparator: string | undefined;
+  /** Line of the file that the data block starts on */
+  firstLine: number;
   columnInfo: Array<ColumnInfo>;
   voidValues: Map<number, number>;
   hasTextColumn: boolean;
@@ -242,6 +278,7 @@ export function parseGefRecords(
   const {
     columnSeparator,
     recordSeparator,
+    firstLine,
     columnInfo,
     voidValues,
     hasTextColumn,
@@ -249,24 +286,12 @@ export function parseGefRecords(
   } = config;
   const warnings: Array<GefWarning> = [];
 
-  const records = dataString
-    .split(recordSeparator)
-    .map((r) => r.trim())
-    .filter((r) => r.length > 0);
+  const records = splitRecords(dataString, recordSeparator, firstLine);
 
-  // Track line numbers for better error messages
-  const recordLineNumbers: Array<number> = [];
-  let currentLine = 1;
-  for (const record of records) {
-    recordLineNumbers.push(currentLine);
-    currentLine += (record.match(/\n/g) ?? []).length + 1;
-  }
-
-  const rows = records.map((record, recordIndex) => {
-    const lineNumber = recordLineNumbers[recordIndex] ?? 0;
+  const rows = records.map(({ text, line }, recordIndex) => {
     // With an explicit separator an empty field is a missing value, and must
     // keep its place so the values after it stay in their own column
-    const fields = record.trim().split(columnSeparator);
+    const fields = text.split(columnSeparator);
     const rawValues =
       typeof columnSeparator === "string"
         ? fields
@@ -295,7 +320,7 @@ export function parseGefRecords(
       if (!result.success) {
         warnings.push({
           type: "invalidNumber",
-          line: lineNumber,
+          line,
           record: recordIndex + 1,
           column: colName,
           rawValue: trimmed,
@@ -327,7 +352,7 @@ export function parseGefRecords(
       } else {
         warnings.push({
           type: "missingColumnTextHeader",
-          line: lineNumber,
+          line,
           record: recordIndex + 1,
           textValue,
         });
@@ -341,7 +366,7 @@ export function parseGefRecords(
     if (found < columnInfo.length) {
       warnings.push({
         type: "missingColumns",
-        line: lineNumber,
+        line,
         record: recordIndex + 1,
         found,
         expected: columnInfo.length,
@@ -352,7 +377,7 @@ export function parseGefRecords(
     if (extraValues.length > 1) {
       warnings.push({
         type: "extraColumns",
-        line: lineNumber,
+        line,
         record: recordIndex + 1,
         found: columnInfo.length + extraValues.length,
         expected: columnInfo.length,
@@ -776,7 +801,16 @@ function generateCommonWarnings(
     }
 
     const declared = new Set(rawColumnInfo.map(([colNum]) => Number(colNum)));
-    for (const { colNum } of headers.COLUMNINFO ?? []) {
+    const namesInFile = new Set(rawColumnInfo.map((col) => col[2]?.trim()));
+    for (const { colNum, name } of headers.COLUMNINFO ?? []) {
+      if (declared.has(colNum) && !namesInFile.has(name)) {
+        warnings.push({
+          type: "duplicateColumnName",
+          filename,
+          columnNumber: colNum,
+          columnName: name,
+        });
+      }
       if (!declared.has(colNum)) {
         warnings.push({
           type: "missingColumnInfo",
@@ -818,6 +852,8 @@ function restoreEscapes(value: string): string {
 
 function tokenize(gefContent: string): {
   data: string;
+  /** Line of the file that the data block starts on */
+  firstLine: number;
   headersMap: GEFHeadersMap;
 } {
   // Strip BOM (byte order mark) — the WASM parser cannot handle it
@@ -848,7 +884,10 @@ function tokenize(gefContent: string): {
     ]);
   }
 
-  return { data, headersMap };
+  // The data block is the last part of the file, as it is in the file
+  const firstLine = content.split("\n").length - data.split("\n").length + 1;
+
+  return { data, firstLine, headersMap };
 }
 
 export async function parseGefFile(
@@ -857,7 +896,7 @@ export async function parseGefFile(
 ): Promise<GefData> {
   await ensureWasmInitialized();
 
-  const { data: dataString, headersMap } = tokenize(gefContent);
+  const { data: dataString, firstLine, headersMap } = tokenize(gefContent);
   const fileType = detectFileType(headersMap);
 
   switch (fileType) {
@@ -867,7 +906,7 @@ export async function parseGefFile(
         columnInfo,
         headers,
         warnings: parseWarnings,
-      } = parseGefCptData(dataString, headersMap);
+      } = parseGefCptData(dataString, headersMap, firstLine);
 
       const warnings = [
         ...parseWarnings,
@@ -897,7 +936,7 @@ export async function parseGefFile(
         recordCount,
         headers,
         warnings: parseWarnings,
-      } = parseGefBoreData(dataString, headersMap);
+      } = parseGefBoreData(dataString, headersMap, firstLine);
       const warnings = [
         ...parseWarnings,
         ...generateCommonWarnings(
@@ -925,7 +964,7 @@ export async function parseGefFile(
         columnInfo,
         headers,
         warnings: parseWarnings,
-      } = parseGefDissData(dataString, headersMap);
+      } = parseGefDissData(dataString, headersMap, firstLine);
       const warnings = [
         ...parseWarnings,
         ...generateCommonWarnings(

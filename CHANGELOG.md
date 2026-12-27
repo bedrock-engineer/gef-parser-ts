@@ -23,7 +23,7 @@ The parser was checked against the GEF-CPT, GEF-DISS and GEF-BORE specs ([#4](ht
 
 Also:
 
-- Handle the new warnings `missingRequiredItem`, `scanCountMismatch`, `invalidChild`, `missingColumnInfo`, `binaryDataNotSupported` and `missingSpecimenDepth`. See [docs/warnings.md](docs/warnings.md).
+- Handle the new warnings `missingRequiredItem`, `scanCountMismatch`, `invalidChild`, `missingColumnInfo`, `duplicateColumnName`, `binaryDataNotSupported` and `missingSpecimenDepth`. See [docs/warnings.md](docs/warnings.md).
 - `GEF-BORE-CHILD` and `GEF-BOREHOLE-Report` files are now refused. They were read as boreholes.
 - Compare texts such as `soilText`, `reportCode` and the values in `texts` with care: many are now more complete or worded differently.
 
@@ -44,6 +44,8 @@ All files:
 
 - Coordinate systems 31001 and 31002 are UTM zones 31N and 32N in ED50. They were read as WGS 84 zones 31N and 9N, so 31002 ended up in the wrong part of the world.
 - `#COLUMNINFO` lines in another order swapped the columns, and a missing line shifted them.
+- Columns with the same name overwrote each other. The later ones get their number added: "qc (3)".
+- `line` of a warning is the line of the file. It counted the records of the data block.
 - An empty field shifted the values after it into the wrong column.
 - Header texts were cut off at a comma: "Wilde, W.de" became "Wilde".
 - Header names that were not in capitals were ignored.

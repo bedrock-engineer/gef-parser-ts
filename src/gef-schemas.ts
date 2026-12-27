@@ -399,6 +399,23 @@ function orderColumns(columns: Array<ColumnInfo>): Array<ColumnInfo> {
   });
 }
 
+/**
+ * Give each column a name of its own, as rows are keyed by it: a second "qc" in
+ * column 3 becomes "qc (3)".
+ */
+function withUniqueNames(columns: Array<ColumnInfo>): Array<ColumnInfo> {
+  const namesInFile = new Set(columns.map(({ name }) => name));
+  const used = new Set<string>();
+  return columns.map((column) => {
+    let { name } = column;
+    while (used.has(name) || (name !== column.name && namesInFile.has(name))) {
+      name = `${name} (${column.colNum})`.trim();
+    }
+    used.add(name);
+    return { ...column, name };
+  });
+}
+
 const measurementVarSchema = z
   .array(z.string().trim())
   .min(2)
@@ -661,7 +678,9 @@ const gefBaseHeadersSchema = z.object({
     .optional()
     .transform((arr) =>
       arr
-        ? orderColumns(arr.map((col) => columnInfoSchema.parse(col)))
+        ? withUniqueNames(
+            orderColumns(arr.map((col) => columnInfoSchema.parse(col))),
+          )
         : undefined,
     ),
 

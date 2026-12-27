@@ -63,6 +63,15 @@ interface MissingColumnInfoWarning {
   columnNumber: number;
 }
 
+/** Columns share a name; the later ones get their number added: "qc (3)" */
+interface DuplicateColumnNameWarning {
+  type: "duplicateColumnName";
+  filename: string;
+  columnNumber: number;
+  /** The new name */
+  columnName: string;
+}
+
 /** The data block is binary, which is not supported: only the header is read */
 interface BinaryDataNotSupportedWarning {
   type: "binaryDataNotSupported";
@@ -70,6 +79,7 @@ interface BinaryDataNotSupportedWarning {
 }
 
 // -- Data parsing warnings (CPT, BORE, DISS) --
+// `line` is the line of the file, `record` counts within the data block
 
 interface InvalidNumberWarning {
   type: "invalidNumber";
@@ -167,6 +177,7 @@ export type GefWarning =
   | ZidWithoutHeightWarning
   | MissingColumnInfoQuantityWarning
   | MissingColumnInfoWarning
+  | DuplicateColumnNameWarning
   | BinaryDataNotSupportedWarning
   | InvalidNumberWarning
   | MissingColumnTextHeaderWarning

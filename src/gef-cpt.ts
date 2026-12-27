@@ -297,13 +297,14 @@ function decodeMeasurementText(
   };
 }
 
-export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {
+export function parseGefCptData(
+  dataString: string,
+  headersMap: GEFHeadersMap,
+  firstLine = 1,
+) {
   const headers = parseGefCptHeaders(headersMap);
 
   const columnSeparator = headers.COLUMNSEPARATOR ?? /\s+/;
-  // Per GEF spec: default record separator is CR/LF
-  // Handle both \r\n (CR/LF) and \n (LF) for cross-platform compatibility
-  const recordSeparator = headers.RECORDSEPARATOR ?? /\r?\n/;
   const columnInfo = headers.COLUMNINFO ?? [];
 
   // Check if text column is allowed in data block (per GEF spec)
@@ -346,7 +347,8 @@ export function parseGefCptData(dataString: string, headersMap: GEFHeadersMap) {
 
   const { rows: normalizedRows, warnings } = parseGefRecords(dataString, {
     columnSeparator,
-    recordSeparator,
+    recordSeparator: headers.RECORDSEPARATOR,
+    firstLine,
     columnInfo,
     voidValues: voidValuesMap,
     hasTextColumn,

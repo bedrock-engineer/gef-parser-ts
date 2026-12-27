@@ -16,6 +16,7 @@ import {
   getTextValue,
   selectTexts,
   processCommonFields,
+  splitRecords,
   type GEFHeadersMap,
 } from "./gef-common.js";
 import {
@@ -297,6 +298,7 @@ function getSpecimenTextId(
 export function parseGefBoreData(
   dataString: string,
   headersMap: GEFHeadersMap,
+  firstLine = 1,
 ): {
   layers: Array<BoreLayer>;
   /** Records in the data block, including any left out of `layers` */
@@ -309,22 +311,7 @@ export function parseGefBoreData(
   const columnInfo = headers.COLUMNINFO ?? [];
   const warnings: Array<GefWarning> = [];
 
-  // Per GEF spec: default record separator is CR/LF
-  // Handle both \r\n (CR/LF) and \n (LF) for cross-platform compatibility
-  const recordSeparator = headers.RECORDSEPARATOR ?? /\r?\n/;
-  const records = dataString
-    .split(recordSeparator)
-    .map((r) => r.trim())
-    .filter((r) => r.length > 0);
-
-  // Track line numbers for better error messages
-  const recordLineNumbers: Array<number> = [];
-  let currentLine = 1;
-  for (const record of records) {
-    recordLineNumbers.push(currentLine);
-    // Count newlines in this record to track line progression
-    currentLine += (record.match(/\n/g) ?? []).length + 1;
-  }
+  const records = splitRecords(dataString, headers.RECORDSEPARATOR, firstLine);
 
   const voidValuesMap = new Map(
     headers.COLUMNVOID?.map(({ columnNumber, voidValue }) => [
@@ -334,8 +321,8 @@ export function parseGefBoreData(
   );
 
   const layers: Array<BoreLayer> = records.map((record, recordIndex) => {
-    const lineNumber = recordLineNumbers[recordIndex] ?? 0;
-    const parts = record.split(columnSeparator).map((p) => p.trim());
+    const { text, line } = record;
+    const parts = text.split(columnSeparator).map((p) => p.trim());
 
     // Parse numeric columns (first N columns based on COLUMNINFO) with Zod validation
     const columnValues = parts.slice(0, columnInfo.length).map((val, index) => {
@@ -352,7 +339,7 @@ export function parseGefBoreData(
         const colName = columnInfo[index]?.name ?? `column ${index + 1}`;
         warnings.push({
           type: "invalidNumber",
-          line: lineNumber,
+          line,
           record: recordIndex + 1,
           column: colName,
           rawValue: val,
@@ -442,13 +429,13 @@ export function parseGefBoreData(
   });
 
   const validLayers = layers.filter((layer, index) => {
-    const lineNumber = recordLineNumbers[index] ?? 0;
+    const line = records[index]?.line ?? firstLine;
 
     // Check for missing or unreadable depths
     if (Number.isNaN(layer.depthTop) || Number.isNaN(layer.depthBottom)) {
       warnings.push({
         type: "invalidDepth",
-        line: lineNumber,
+        line,
         record: index + 1,
         depthTop: layer.depthTop,
         depthBottom: layer.depthBottom,
@@ -460,7 +447,7 @@ export function parseGefBoreData(
     if (layer.depthBottom < layer.depthTop) {
       warnings.push({
         type: "invertedDepth",
-        line: lineNumber,
+        line,
         record: index + 1,
         depthTop: layer.depthTop,
         depthBottom: layer.depthBottom,

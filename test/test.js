@@ -1099,6 +1099,50 @@ describe('unusual files', () => {
     ]);
   });
 
+  test('columns with the same name keep their own values', async () => {
+    const cpt = await parseGefFile(
+      [
+        '#GEFID= 1,1,0', '#REPORTCODE= GEF-CPT-Report,1,1,2',
+        '#COLUMNINFO= 1, m, lengte, 1', '#COLUMNINFO= 2, MPa, druk, 2',
+        '#COLUMNINFO= 3, MPa, druk, 6', '#COLUMNINFO= 4, MPa, druk (3), 5',
+        '#EOH=', '1 2 3 4', '',
+      ].join('\n'),
+      'dup.gef',
+    );
+    const [row] = cpt.data;
+    const { measuredConeResistance, porePressureU2, porePressureU1 } = cpt.processed.columns;
+    assert.equal(measuredConeResistance.columnName, 'druk');
+    assert.deepEqual(
+      [measuredConeResistance, porePressureU2, porePressureU1].map((c) => row[c.columnName]),
+      [2, 3, 4],
+    );
+    assert.deepEqual(
+      cpt.warnings.filter((w) => w.type === 'duplicateColumnName').map((w) => w.columnNumber),
+      [3],
+    );
+  });
+
+  test('warnings give the line of the file', async () => {
+    const find = async (newline, reportCode, header, data) => {
+      const content = [
+        '#GEFID= 1,1,0', `#REPORTCODE= ${reportCode}`, '#COLUMNINFO= 1, m, a, 1',
+        '#COLUMNINFO= 2, m, b, 2', ...header, '#EOH=', ...data,
+      ].join(newline);
+      const { warnings } = await parseGefFile(content, 'line.gef');
+      const { line, record } = warnings.find((w) => w.type === 'invalidNumber');
+      assert.match(content.split(newline)[line - 1], /wrong/);
+      return record;
+    };
+    for (const newline of ['\n', '\r\n']) {
+      for (const code of ['GEF-CPT-Report,1,1,2', 'GEF-DISS-Report,1,0,0']) {
+        assert.equal(await find(newline, code, [], ['', '0 1', '', '', '1 wrong', '2 3']), 2);
+      }
+      const separators = ['#COLUMNSEPARATOR= ;', '#RECORDSEPARATOR= !'];
+      const layers = ['0;1;Zs1;!', '', '1;wrong;Kz1;!', '2;3;Kz1;!'];
+      assert.equal(await find(newline, 'GEF-BORE-Report,1,0,0', separators, layers), 2);
+    }
+  });
+
   const typesOf = ({ warnings }) => warnings.map((w) => w.type);
   const missingTexts = ({ warnings }) =>
     warnings

@@ -10,7 +10,7 @@ for (const warning of gefData.warnings) {
 }
 ```
 
-New versions can add types, so handle unknown ones too. `line` and `record` count from the start of the data block, not of the file.
+New versions can add types, so handle unknown ones too. `line` is the line of the file. `record` is the number of the record within the data block. Both start at 1.
 
 ## Values that are missing or left out
 
@@ -24,6 +24,7 @@ Check these before you use the data.
 | `extraColumns`            | CPT, DISS | A row has more values than there are columns                   | The extra values are ignored; they are in the warning               |
 | `missingColumnTextHeader` | CPT, DISS | A row ends with a text, but `#COLUMNTEXT` doesn't announce one | The text is ignored; it is in the warning                           |
 | `missingColumnInfo`       | all       | A column has no `#COLUMNINFO` line                             | The column is named after its number: "column 3"                    |
+| `duplicateColumnName`     | all       | Several columns have the same name                             | The later ones get their number added: "qc (3)"                     |
 | `invalidDepth`            | BORE      | A layer has no readable top or bottom depth                    | The layer is left out                                               |
 | `invertedDepth`           | BORE      | The bottom of a layer is above its top                         | The layer is left out                                               |
 | `missingSpecimenDepth`    | BORE      | A sample has no top or bottom depth                            | The depth is `null`                                                 |

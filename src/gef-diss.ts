@@ -31,11 +31,11 @@ export interface GefDissData {
 export function parseGefDissData(
   dataString: string,
   headersMap: GEFHeadersMap,
+  firstLine = 1,
 ) {
   const headers = parseGefDissHeaders(headersMap);
 
   const columnSeparator = headers.COLUMNSEPARATOR ?? /\s+/;
-  const recordSeparator = headers.RECORDSEPARATOR ?? /\r?\n/;
   const columnInfo = headers.COLUMNINFO ?? [];
 
   const voidValuesMap = new Map(
@@ -47,7 +47,8 @@ export function parseGefDissData(
 
   const { rows, warnings } = parseGefRecords(dataString, {
     columnSeparator,
-    recordSeparator,
+    recordSeparator: headers.RECORDSEPARATOR,
+    firstLine,
     columnInfo,
     voidValues: voidValuesMap,
     hasTextColumn: hasColumnText(headers.COLUMNTEXT),
