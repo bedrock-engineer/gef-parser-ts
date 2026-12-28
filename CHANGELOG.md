@@ -2,7 +2,7 @@
 
 Releases before 0.6.0 are on [GitHub](https://github.com/bedrock-engineer/gef-parser-ts/releases).
 
-## 0.6.0 (unreleased)
+## 0.6.0 (2026-12-28)
 
 The parser was checked against the GEF-CPT, GEF-DISS and GEF-BORE specs ([#4](https://github.com/bedrock-engineer/gef-parser-ts/pull/4)), and then rewritten. The result has a new shape, so there is something to change wherever you use it.
 
