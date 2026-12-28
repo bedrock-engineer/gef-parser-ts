@@ -41,6 +41,8 @@ function splitFields(value: string): Array<string> {
   let field = "";
   for (let i = 0; i < value.length; i++) {
     const char = value.charAt(i);
+    // A backslash escapes only these four characters. Before any other it is
+    // kept, as in a Windows path such as "C:\data".
     if (char === "\\" && /[\\,#=]/.test(value.charAt(i + 1))) {
       i++;
       field += value.charAt(i);
@@ -76,11 +78,18 @@ export function tokenize(
     line++;
     start = end + 1;
 
+    // The end of the header: "#EOH=", also with spaces ("#EOH = "), in any
+    // case, and without the "=" or the "#". Missing it would lose the whole
+    // data block, so this is more lenient than the other header lines.
     if (/^#?\s*EOH\s*(=|$)/i.test(content)) {
       isEnded = true;
       lastHeaderLine = line;
       continue;
     }
+    // A header line: "#NAME= value". Spaces may surround the name ("# Zid =
+    // ..."), and its case is evened out below. The value is all after the first
+    // "=", so "#COMMENT= x = y" keeps "x = y". A line without the "#" or the
+    // "=" is not a header line.
     const match = /^#\s*([^\s=]+)\s*=(.*)$/.exec(content);
     if (match) {
       const [, name = "", value = ""] = match;
@@ -104,6 +113,9 @@ export function tokenize(
   // Without #EOH, what follows the last header line may be data
   for (const { value, line } of unreadable) {
     if (line < lastHeaderLine) {
+      // The name of the header line it seems to be, for the warning:
+      // "MEASUREMENTTEXT" in "MEASUREMENTTEXT= 6, onbek". None for a line
+      // without "=", such as text that is no header line at all.
       const [, header] = /^#?\s*([A-Z]+)\s*=/i.exec(value) ?? [];
       const reason = value.startsWith("#")
         ? 'there is no "=" after the name'
