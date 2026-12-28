@@ -2,9 +2,9 @@
 
 [![npm version](https://badge.fury.io/js/@bedrock-engineer%2Fgef-parser.svg)](https://www.npmjs.com/package/@bedrock-engineer/gef-parser)
 
-A TypeScript library for parsing GEF (Geotechnical Exchange Format) files. GEF is the standard file format for exchanging geotechnical data in the Netherlands and Belgium, including Cone Penetration Test (CPT) measurements and borehole logs.
+A TypeScript library for parsing GEF (Geotechnical Exchange Format) files. GEF is an outdated but still common file format for exchanging geotechnical data in the Netherlands and Belgium, including Cone Penetration Test (CPT) measurements, borehole descriptions, and dissipation tests.
 
-**[Try the live demo](https://gef.bedrock.engineer)** | **[View example usage](https://github.com/bedrock-engineer/gef-app)**
+**[Try the GEF app](https://gef.bedrock.engineer)** | **[View example usage]([https://github.com/bedrock-engineer/gef-app](https://github.com/bedrock-engineer/bro-xml-gef-app)**
 
 ## About
 
