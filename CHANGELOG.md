@@ -134,6 +134,7 @@ BORE:
 
 - A colour of several codes is read as one: "donker bruin-grijs".
 - Remarks are recognised by their content, not only in the last field.
+- A word in the place of the soil code is no longer read as one: "Verweerd" became "Veen".
 - `BE` is "beton", as in the spec, instead of "Formatie van Beegden".
 - A layer without a readable depth got depth 0. It is now left out, with a warning.
 - Samples beyond the declared number were dropped.

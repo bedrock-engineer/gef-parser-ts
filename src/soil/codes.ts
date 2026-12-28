@@ -514,9 +514,6 @@ const GRADE_WORDS = new Map(
   Object.entries(NEN5104_GRADES).map(([grade, word]) => [word, Number(grade)]),
 );
 
-/** Admixture letters `parseSoilCode` can legitimately produce. */
-const ADMIX_LETTERS = new Set(Object.keys(NEN5104_ADMIXTURES));
-
 // Optional grade adverb + admixture adjective, matched as standalone words
 // (not substrings) so compounds don't produce false positives.
 const ADMIX_PATTERN = new RegExp(
@@ -538,15 +535,11 @@ const ADMIX_PATTERN = new RegExp(
 export function parseSoilDescription(description: string): SoilCode {
   const trimmed = description.trim();
 
-  // Already a soil code? Accept only when every parsed admixture letter is a
-  // real NEN 5104 letter, so Dutch words ("Klei" -> l/e/i) don't slip through.
-  // Special no-data codes (NBE, GM) pass through as well.
+  // Already a soil code? Special no-data codes (NBE, GM) pass through as well.
   const direct = parseSoilCode(trimmed);
 
   if (
-    (direct.main &&
-      direct.qualifiers.length === 0 &&
-      direct.admixtures.every((a) => ADMIX_LETTERS.has(a.letter))) ||
+    (direct.main && direct.qualifiers.length === 0) ||
     direct.lithology === "NBE" ||
     direct.lithology === "GM"
   ) {
@@ -599,10 +592,14 @@ export function parseSoilDescription(description: string): SoilCode {
 // =============================================================================
 
 /**
- * NEN 5104 main soil letters (hoofdgrondsoort). Every decomposable soil code
- * starts with one of these.
+ * A main soil letter (hoofdgrondsoort) and admixtures with an optional grade, and
+ * nothing else: "Verweerd" is a word, not V "veen". The digit after the main soil
+ * is for non-standard codes such as "Z3".
  */
-const MAIN_SOIL_LETTERS = new Set(Object.keys(NEN5104_MAIN_SOILS));
+const SOIL_CODE_PATTERN = new RegExp(
+  `^([${Object.keys(NEN5104_MAIN_SOILS).join("")}])[1-4]?` +
+    `((?:[${Object.keys(NEN5104_ADMIXTURES).join("")}][1-4]?)*)$`,
+);
 
 /** A single admixture (toevoeging) within a soil code, e.g. the `s1` in `Ks1`. */
 export interface SoilAdmixture {
@@ -635,8 +632,8 @@ export interface SoilCode {
  * decode.ts) is an interpreter built on top of it. (Soil-log colours live in the consuming
  * app, e.g. gef-webapp's `getSoilColor`, also built on this parser.)
  *
- * Always returns a structure — never throws. Special codes that don't start
- * with a main soil (NBE "niet benoemd", GM "geen monster") come back with
+ * Always returns a structure — never throws. What isn't a soil code, such as NBE
+ * "niet benoemd", GM "geen monster" or an ordinary word, comes back with
  * `main: ""` and no admixtures, so callers can branch on `main`.
  */
 export function parseSoilCode(code: string): SoilCode {
@@ -645,29 +642,17 @@ export function parseSoilCode(code: string): SoilCode {
     .split(/\s+/)
     .filter(Boolean);
 
-  const first = lithology[0] ?? "";
-  const second = lithology[1];
-  // A main soil letter followed by nothing or a lowercase admixture letter is
-  // decomposable. An uppercase second letter marks a special code (GM, NBE).
-  const isMainSoil =
-    MAIN_SOIL_LETTERS.has(first) &&
-    (second === undefined || second === second.toLowerCase());
-
-  const admixtures: Array<SoilAdmixture> = [];
-  if (isMainSoil) {
-    const admixturePattern = /([a-z])([1-4])?/g;
-    let match: RegExpExecArray | null;
-    while ((match = admixturePattern.exec(lithology.slice(1))) !== null) {
-      admixtures.push({
-        letter: match[1] ?? "",
-        grade: match[2] === undefined ? undefined : Number(match[2]),
-      });
-    }
-  }
+  const [, main = "", rest = ""] = SOIL_CODE_PATTERN.exec(lithology) ?? [];
+  const admixtures = [...rest.matchAll(/([a-z])(\d)?/g)].map(
+    ([, letter = "", grade]): SoilAdmixture => ({
+      letter,
+      grade: grade === undefined ? undefined : Number(grade),
+    }),
+  );
 
   return {
     lithology,
-    main: isMainSoil ? first : "",
+    main,
     admixtures,
     qualifiers,
   };

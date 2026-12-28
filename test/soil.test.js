@@ -112,6 +112,20 @@ describe("soil code grammar (parseSoilCode)", () => {
 });
 
 describe("soil code decoding (decodeBoreCode)", () => {
+  test("a word that starts like a soil code is not one", () => {
+    for (const word of ["Verweerd", "Zeer", "Kalk", "Laag", "Ks5", "Ks1x"]) {
+      assert.equal(parseSoilCode(word).main, "", word);
+      assert.deepEqual(parseSoilCode(word).admixtures, [], word);
+      assert.equal(decodeBoreCode(word), word);
+    }
+    const { soil, soilText, details } = decodeBoreLayer(["Verweerd", "GR"]);
+    assert.equal(soil.main, "");
+    assert.equal(soilText, "Verweerd, grijs");
+    assert.deepEqual(details.unknown, ["Verweerd"]);
+    // Not in NEN 5104, but in use
+    assert.equal(parseSoilCode("Z3").main, "Z");
+  });
+
   test("whole-token dictionary hit", () => {
     assert.equal(decodeBoreCode("Ks1"), "Klei, zwak siltig");
     assert.equal(decodeBoreCode("Vm"), "Veen, mineraalarm");
@@ -287,8 +301,8 @@ describe("structured layer decoding (decodeBoreLayer)", () => {
       ],
     );
     assert.equal(decodeBoreCode("NBE VUS"), "niet benoemd, vuursteen");
-    // Only in uppercase, so that sloppy soil codes stay soil codes
-    assert.equal(decodeBoreCode("Lst"), "Leem, siltig");
+    // Only in uppercase
+    assert.equal(decodeBoreCode("Lst"), "Lst");
   });
 
   test("members of a formation", () => {
