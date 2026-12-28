@@ -246,6 +246,8 @@ describe("location and elevation", () => {
       },
     });
     assert.equal(at("#XYID= 0, 15, 20").system.code, "00000");
+    // As in files from the BRO
+    assert.equal(at("#XYID= 28992, 1, 2").system.epsg, "EPSG:28992");
     // Central meridians 3°E and 9°E, not zones 3 and 9
     assert.equal(at("#XYID= 31001, 1, 2").system.epsg, "EPSG:23031");
     assert.equal(at("#XYID= 31002, 1, 2").system.epsg, "EPSG:23032");

@@ -109,6 +109,7 @@ All files:
 
 - One header line that couldn't be read, such as a `#FILEDATE` with only a year, rejected the whole file. It is now left out, with a warning.
 - NAP is `EPSG:5709` and the German NN is `EPSG:7699`. They had the codes of RD New + NAP and of DHHN92.
+- `#XYID` with `28992`, as in files from the BRO Loket, is read as RD.
 - Coordinate systems 31001 and 31002 are UTM zones 31N and 32N in ED50. They were read as WGS 84 zones 31N and 9N, so 31002 ended up in the wrong part of the world.
 - Without the last `#COLUMNINFO` line, the values of that column were read as text; in a BORE file even as the soil code.
 - `#COLUMNINFO` lines in another order swapped the columns, and a missing line shifted them.
