@@ -28,8 +28,8 @@ import {
   parseSoilCode,
   type SoilAdmixture,
   type SoilCode,
-} from "./gef-bore-codes.js";
-import * as dino from "./gef-bore-dino-codes.js";
+} from "./codes.js";
+import * as dino from "./dino-codes.js";
 
 // Decoding of GEF-BORE layer codes, in steps:
 //   1. look each code up once, which gives its kind and text (findBoreCode)
@@ -194,7 +194,7 @@ function findBoreCode(code: string): KnownCode | undefined {
 
 /**
  * findBoreCode for codes at a place where only codes are expected. DINO codes
- * must be in uppercase: "Lst" is a sloppy soil code, not LST "leisteen".
+ * must be in uppercase: "Lst" is not LST "leisteen".
  */
 function findBoreCodeAnyCase(code: string): KnownCode | undefined {
   return findBoreCode(code) ?? GEF_CODES.get(code.toUpperCase());
@@ -206,11 +206,7 @@ function isComposedSoilCode(soil: SoilCode, code: string): boolean {
   const parsed = admixtures.map(
     ({ letter, grade }) => `${letter}${grade ?? ""}`,
   );
-  return (
-    main !== "" &&
-    main + parsed.join("") === code &&
-    admixtures.every(({ letter }) => Object.hasOwn(NEN5104_ADMIXTURES, letter))
-  );
+  return main !== "" && main + parsed.join("") === code;
 }
 
 /**
@@ -316,7 +312,6 @@ export interface BoreLayerDetails extends Partial<
 
 interface DecodedBoreLayer {
   soilCode: string;
-  additionalCodes: Array<string>;
   soil: SoilCode;
   soilText: string;
   details: BoreLayerDetails;
@@ -330,11 +325,7 @@ interface DecodedBoreLayer {
  */
 function findSoilText(lithology: string): string | undefined {
   const found = findBoreCodeAnyCase(lithology);
-  if (found) {
-    return found.kind === "soil" ? found.text : undefined;
-  }
-  const soil = parseSoilCode(lithology);
-  return soil.main ? composeSoilText(soil) : undefined;
+  return found?.kind === "soil" ? found.text : undefined;
 }
 
 /**
@@ -419,7 +410,6 @@ export function decodeBoreLayer(fields: Array<string>): DecodedBoreLayer {
 
   return {
     soilCode,
-    additionalCodes,
     soil: parseSoilCode(soilCode),
     soilText: text,
     details,

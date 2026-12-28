@@ -12,18 +12,16 @@ A TypeScript library for parsing GEF (Geotechnical Exchange Format) files. GEF i
 <img src="https://bedrock.engineer/Bedrock_TextRight.png" width="300px" alt="Bedrock Logo" />
 </a>
 
-This parser handles the GEF format specification, coordinate transformations, and provides typed data structures for analysis and visualization. It uses the WebAssembly build of [gef-file-to-map](https://github.com/cemsbv/gef-file-to-map) for initial tokenization, with value parsing, header validation, and domain logic implemented in TypeScript using [zod](https://zod.dev/).
+The parser reads GEF files into typed objects with the same names for every file, and turns the codes in them into words. It has no dependencies, and runs in browsers and Node.js.
 
 ## Features
 
-- Parse GEF-CPT (Cone Penetration Test) files
-- Parse GEF-DISS (Dissipation Test) files
-- Parse GEF-BORE (Borehole) files with soil layers and specimens
-- Automatic GEF type detection
-- Support for Dutch (BRO and VOTB from GEF-CPT-Report 1.1.3, and klasse 1) and [Belgian (DOV) extensions](https://www.milieuinfo.be/confluence/x/5PQlC)
-- The coordinate and height system of a file, with their EPSG codes
-- Depth correction for inclinometer data
-- TypeScript support with type definitions
+- CPTs (GEF-CPT), dissipation tests (GEF-DISS) and boreholes (GEF-BORE), recognised automatically
+- Dutch additions for CPTs (BRO and VOTB from GEF-CPT-Report 1.1.3, and klasse 1) and [Belgian ones (DOV)](https://www.milieuinfo.be/confluence/x/5PQlC)
+- Depth corrected for inclination, and height in the system of the file
+- Borehole codes in words, including those that DINO adds to the spec
+- Reads sloppy files as far as possible, and lists what is wrong
+- The tables of the spec as data
 
 GEF-SIEVE files are not supported.
 
@@ -35,195 +33,168 @@ npm install @bedrock-engineer/gef-parser
 
 ## Usage
 
-### Basic Parsing
-
-`parseGefFile` takes the **file contents as a string** and a filename (used in warnings). It detects the GEF type and returns a union that you narrow on **`fileType`**:
-
 ```typescript
+import { readFile } from "node:fs/promises";
 import { parseGefFile } from "@bedrock-engineer/gef-parser";
 
-const gefData = await parseGefFile(content, "file.gef");
+const gef = parseGefFile(await readFile("path/to/file.gef"));
+// In a browser: parseGefFile(await file.arrayBuffer())
 
-switch (gefData.fileType) {
+switch (gef.type) {
   case "CPT": {
-    // Rows are keyed by the column names in the file, which differ per file
-    // ("conusweerstand", "qc"). processed.columns gives them by quantity.
-    const qc = gefData.processed.columns.measuredConeResistance?.columnName;
-    for (const row of gefData.data) {
-      console.log(row.trueDepth, row.elevation, qc && row[qc]);
+    for (const row of gef.rows) {
+      console.log(row.depth, row.coneResistance, row.frictionRatio);
+    }
+    break;
+  }
+  case "DISS": {
+    for (const row of gef.rows) {
+      console.log(row.elapsedTime, row.porePressureU2);
     }
     break;
   }
   case "BORE": {
-    for (const layer of gefData.layers) {
+    for (const layer of gef.layers) {
       console.log(layer.depthTop, layer.depthBottom, layer.soilText);
     }
-    console.log(gefData.processed.specimens);
-    break;
-  }
-  case "DISS": {
-    console.log(gefData.data, gefData.processed.parent);
     break;
   }
 }
 
-console.log(gefData.warnings);
+console.log(gef.warnings.map((warning) => warning.message));
 ```
 
-The promise is rejected when a file can't be read at all, or is of a type that isn't supported.
+Give `parseGefFile` the bytes of the file if you can. Not every GEF file is UTF-8: some are Windows-1252, and the parser finds out which. It also takes a string.
 
-### Reading the file
+### Errors and warnings
 
-Not every GEF file is UTF-8: some are Windows-1252. Read as UTF-8, their accented letters turn into `�`. Try UTF-8 first, and fall back:
+GEF files are often sloppy, so the parser reads what it can and lists what is wrong in `warnings`. Each has a `type` to switch on and a `message` in English. [docs/warnings.md](docs/warnings.md) says what each one means for the data.
+
+It throws a `GefError` only when there is nothing useful to return. Its `code` is `"notGef"` for a text without GEF header lines, and `"unsupportedReportType"` for a type that is not supported, such as GEF-SIEVE.
+
+With `parseGefFile(file, { strict: true })` it also throws at the first header line that can't be read, with the code `"invalidHeader"`.
+
+## The result
+
+What a file doesn't give is `undefined`. A void, empty or unreadable value in the data block is `null`.
+
+### All files
+
+| Field                                | Meaning                                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `type`                               | `"CPT"`, `"DISS"` or `"BORE"`                                                               |
+| `testId`, `projectId`, `projectName` | `projectId` is the whole `#PROJECTID`: "CPT, 3350433"                                       |
+| `company`                            | `name`, `number` (such as a VAT number) and `countryCode` (a phone code: "31")              |
+| `startDate`, `startTime`             | "2024-01-15" and "14:30:00"                                                                 |
+| `location`                           | `x`, `y`, their uncertainty, and the `system` with its `name` and `epsg` code               |
+| `elevation`                          | `height` in m of the level that depths start from, its `uncertainty`, and the `system`      |
+| `measurements`                       | `#MEASUREMENTVAR` by name, each with its `value` and `unit`                                 |
+| `texts`                              | `#MEASUREMENTTEXT` by name, each with its `value`                                           |
+| `userDefined`                        | `#MEASUREMENTTEXT` with a number the spec gives no meaning, with the comment that says what |
+| `comments`                           | `#COMMENT` lines                                                                            |
+| `file`                               | About the file itself: its `date`, `owner`, `gefVersion` and `report` type                  |
+| `warnings`                           | See above                                                                                   |
+| `raw`                                | See [below](#the-file-as-it-is)                                                             |
+
+Names are English for every type of file, and your editor can complete them. If a value is a code, `text` says what it means:
 
 ```typescript
-function decodeGef(bytes: ArrayBuffer | Uint8Array): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
-}
-
-// Browser, with a File from an <input type="file">
-const content = decodeGef(await file.arrayBuffer());
-
-// Node.js
-import { readFile } from "node:fs/promises";
-const content = decodeGef(await readFile("path/to/file.gef"));
+gef.measurements.finalDepth?.value; // 25.3
+gef.measurements.finalDepth?.unit; // "m"
+gef.texts.heightDeterminationMethod; // { value: "MMET", text: "…", id: 42, … }
 ```
 
-### Warnings
+`description` and `text` are in the language of the spec: English for CPT and DISS, Dutch for BORE and for the Belgian additions.
 
-GEF files are often sloppy, so the parser reads what it can and lists what is wrong in `warnings`. Each has a `type` to switch on. [docs/warnings.md](docs/warnings.md) says what each one means for the data.
+### CPT and DISS
 
-## API
+| Field                 | Files | Meaning                                                                    |
+| --------------------- | ----- | -------------------------------------------------------------------------- |
+| `rows`                | both  | One object per row, with the same keys in every file                       |
+| `columns`             | both  | The columns of the file: `key` in the rows, `name` in the file, and `unit` |
+| `remarks`             | both  | Texts                                                                      |
+| `columnFormulas`      | both  | How columns were calculated: `id`, `value` and `comment`                   |
+| `dialect`             | CPT   | Which additions the file uses: `"standard"`, `"dutch"` or `"belgian"`      |
+| `preExcavationLayers` | CPT   | Soil that was removed before the test                                      |
+| `children`            | CPT   | Files that belong to this one                                              |
+| `parent`              | DISS  | The CPT that the test belongs to                                           |
 
-### Main Functions
+A row has a key for each column in the file, such as `coneResistance`, `localFriction` or `porePressureU2`. A column that holds no quantity of the spec, or the same quantity as another one, is `column7`, by its number. Look in `columns` for its name. The parser doesn't convert units.
 
-- `parseGefFile(gefContent: string, filename: string): Promise<GefData>` — parse any GEF file (CPT/BORE/DISS), auto-detecting the type
-- `formatGefDate()` / `formatGefTime()` — format the dates and times in `headers`
+Each row also has:
 
-### Result shape
+| Field       | Meaning                                                                                |
+| ----------- | -------------------------------------------------------------------------------------- |
+| `depth`     | CPT: depth in m, corrected for inclination ([how](docs/spec.md#depth))                 |
+| `elevation` | CPT: height in m in the system of the file's `elevation`: its `height` minus the depth |
+| `comment`   | Text at the end of the row                                                             |
 
-`GefData` is a union discriminated on `fileType`:
+If the top was excavated before the test, `measurements.preExcavatedDepth` has the depth. The rows above it have no meaningful measurements.
 
-| `fileType` | Type          | Measurement data      | Notes                                                          |
-| ---------- | ------------- | --------------------- | -------------------------------------------------------------- |
-| `"CPT"`    | `GefCptData`  | `data: CptRow[]`      | also `columnInfo`; `trueDepth`/`elevation` added automatically |
-| `"BORE"`   | `GefBoreData` | `layers: BoreLayer[]` | specimens at `processed.specimens`                             |
-| `"DISS"`   | `GefDissData` | `data: DissRow[]`     | also `columnInfo`                                              |
+### BORE
 
-A `BoreLayer` has its codes decoded to a Dutch sentence (`soilText`) and grouped by the characteristic they describe (`details`):
+| Field             | Meaning                                                                     |
+| ----------------- | --------------------------------------------------------------------------- |
+| `layers`          | See below                                                                   |
+| `drilling`        | The parts of the borehole with their `depthBottom`, `diameter` and `method` |
+| `specimens`       | Samples, with their depths, sampler and method                              |
+| `specimenRemarks` | Remarks about all samples                                                   |
+| `children`        | Files that belong to this one                                               |
+
+A layer has its codes as a Dutch sentence, and by the characteristic they describe:
 
 ```typescript
 // 'Zs1 GCZ';'STKL TBR GR KR'
+layer.soilCode; // "Zs1 GCZ"
 layer.soilText; // "Zand, zwak siltig, glauconietzand, met kleilagen, bruin-grijs, Formatie van Kreftenheye"
+layer.soil; // { main: "Z", admixtures: [{ letter: "s", grade: 1 }], … }
 layer.details.colors; // [{ secondary: "TBR", main: "GR", text: "bruin-grijs" }]
 layer.details.formations; // [{ code: "KR", text: "Formatie van Kreftenheye" }]
-layer.details.layering; // [{ code: "STKL", text: "met kleilagen" }]
-layer.details.sandMedianClass; // undefined: the layer has no code for it
 layer.details.unknown; // codes known from neither the GEF-BORE spec nor DINO
-layer.description; // the driller's free-text remark
+layer.remark; // what the driller wrote in words
+layer.userDefined; // columns that the file adds: [{ name: "Benzinegetal", unit: "-", quantity: 1000, value: 3 }]
 ```
 
-Every variant additionally has:
+### The file as it is
 
-- `headers`: the header lines, parsed but not interpreted
-- `warnings`: see [Warnings](#warnings)
-- `processed`: the header with its meaning, see below
+`raw` has the steps before the result above, for what that doesn't have, such as a `#MEASUREMENTVAR` with a number that is not in the spec:
 
-#### CPT rows
+- `raw.lines`: every header line, split into its fields: `{ name: "TESTID", fields: ["B1"], line: 12 }`
+- `raw.header`: the header lines of the GEF standard, with numbers and dates read
+- `raw.columns` and `raw.records`: the data block
 
-Besides the columns of the file, each row has:
+### Coordinates
 
-| Field       | Meaning                                                                         |
-| ----------- | ------------------------------------------------------------------------------- |
-| `trueDepth` | Depth in m below the fixed horizontal level (`#ZID`), corrected for inclination |
-| `elevation` | Height in m in the height system of `#ZID`: its height minus `trueDepth`        |
-| `comment`   | Text at the end of the row, if any                                              |
-
-A void or unreadable value is `null`. A row without a length or depth has no `trueDepth` and `elevation`. [docs/spec.md](docs/spec.md#depth) says how the depth is calculated.
-
-If the top was excavated before the test, `processed.measurements.preExcavatedDepth` has the depth in m. The rows above it have no meaningful measurements.
-
-#### Coordinates
-
-The parser doesn't convert coordinates. With a library such as [proj4](https://github.com/proj4js/proj4js), use `location.coordinateSystem.epsg`:
+The parser doesn't convert coordinates. With a library such as [proj4](https://github.com/proj4js/proj4js), use `location.system.epsg`:
 
 ```typescript
-const { location } = gefData.processed;
-const epsg = location?.coordinateSystem?.epsg; // "EPSG:28992"
-if (location && epsg) {
+const { location } = gef;
+if (location?.system?.epsg) {
   // Define the system first with proj4.defs(), see https://epsg.io
-  const [lon, lat] = proj4(epsg, "EPSG:4326", [
-    location.originalX,
-    location.originalY,
+  const [lon, lat] = proj4(location.system.epsg, "EPSG:4326", [
+    location.x,
+    location.y,
   ]);
 }
 ```
 
-#### `processed`
+## The spec as data
 
-| Field                                | Files     | Meaning                                                                                         |
-| ------------------------------------ | --------- | ----------------------------------------------------------------------------------------------- |
-| `testId`, `projectId`, `projectName` | all       | `projectId` is the whole `#PROJECTID`: "CPT, 3350433"                                           |
-| `company`                            | all       | `name`, `number` (such as a VAT number) and `countryCode` (a phone code: 31), or `null`         |
-| `startDate`, `startTime`, `fileDate` | all       | Text: "2024-01-15" and "14:30:00"                                                               |
-| `location`                           | all       | `originalX`, `originalY` and `coordinateSystem`, with its `epsg` code                           |
-| `elevation`                          | all       | `surfaceElevation` in m, and its `heightSystem`                                                 |
-| `measurements`                       | all       | `#MEASUREMENTVAR` by name, each with `value`, `unit` and `metadata`                             |
-| `texts`                              | all       | `#MEASUREMENTTEXT` by name, each with `value`, `metadata`, and `decoded` if the value is a code |
-| `userDefined`                        | all       | `#MEASUREMENTTEXT` with a number the spec gives no meaning                                      |
-| `comments`                           | all       | `#COMMENT` lines                                                                                |
-| `columns`                            | CPT, DISS | The columns by quantity, each with its `columnName` in the rows and its `unit`                  |
-| `remarks`, `columnFormulas`          | CPT, DISS | Remarks, and how columns were calculated                                                        |
-| `extension`                          | CPT       | `"dutch"`, `"belgian"` or `"standard"`                                                          |
-| `preExcavationLayers`                | CPT       | Soil layers of the excavated part                                                               |
-| `specimens`                          | BORE      | Samples; a depth that the file doesn't give is `null`                                           |
-| `children`                           | CPT, BORE | Files of tests that belong to this one                                                          |
-| `parent`                             | DISS      | The CPT that the test belongs to                                                                |
-
-What the file doesn't give is `undefined`, unless the table says otherwise. Names in `measurements` and `texts` are English for CPT and DISS, and Dutch for BORE, like the specs: `measurements.endDepthOfPenetrationTest`, `texts.boorfirma`.
-
-The spec leaves numbers of `#MEASUREMENTTEXT` free for other uses. Those lines are in `userDefined`, with the comment that says what they are:
+`@bedrock-engineer/gef-parser/spec` has the tables that the parser uses, for example to make labels or a legend:
 
 ```typescript
-// #MEASUREMENTTEXT= 24, V3.54-01, CPTest version used
-processed.userDefined; // [{ id: 24, value: "V3.54-01", comment: "CPTest version used" }]
-processed.remarks; // ["Sondering gestaakt op puin"]
-processed.columnFormulas; // same shape as userDefined
+import {
+  CPT_COLUMNS,
+  CPT_MEASUREMENTS,
+} from "@bedrock-engineer/gef-parser/spec";
+
+CPT_MEASUREMENTS.find(({ key }) => key === "preExcavatedDepth");
+// { id: 13, key: "preExcavatedDepth", unit: "m", description: "Pre-excavated depth", dialect: "standard", … }
 ```
 
-Columns that a borehole file adds to those of the spec are in `userDefined` of each layer: `[{ name: "Benzinegetal", unit: "-", quantityNumber: 1000, value: 3 }]`.
+`REQUIRED_ITEMS` and `REQUIRED_COLUMNS` have what is compulsory per report type, and `DEFAULT_SEPARATORS` the separators of files that don't declare them.
 
-Binary data (`#DATAFORMAT= BINARY`) is not supported: only the header is read, with a `binaryDataNotSupported` warning.
-
-### Types
-
-Types are exported from the main entry point:
-
-```typescript
-import type {
-  GefData,
-  GefFileType,
-  GefCptData,
-  GefBoreData,
-  GefDissData,
-  BoreLayer,
-  BoreSpecimen,
-  PreExcavationLayer,
-  DissRow,
-  GefCptHeaders,
-  GefBoreHeaders,
-  GefDissHeaders,
-  ColumnInfo,
-  GefWarning,
-} from "@bedrock-engineer/gef-parser";
-```
-
-Subpath exports have the tables of the spec and helpers for them: `@bedrock-engineer/gef-parser/cpt`,
-`/bore`, `/bore-codes`, `/diss`, and `/coordinates`.
+It also has what you need to work with NEN 5104 soil codes, such as `parseSoilCode` and `decodeBoreCode`.
 
 ## More documentation
 

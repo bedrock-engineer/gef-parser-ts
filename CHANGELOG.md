@@ -4,26 +4,63 @@ Releases before 0.6.0 are on [GitHub](https://github.com/bedrock-engineer/gef-pa
 
 ## 0.6.0 (unreleased)
 
-The parser was checked against the GEF-CPT, GEF-DISS and GEF-BORE specs ([#4](https://github.com/bedrock-engineer/gef-parser-ts/pull/4)).
+The parser was checked against the GEF-CPT, GEF-DISS and GEF-BORE specs ([#4](https://github.com/bedrock-engineer/gef-parser-ts/pull/4)), and then rewritten. The result has a new shape, so there is something to change wherever you use it.
 
 ### Change in your code
 
-| Before                                                          | Now                                                                              |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `processed.company.address`                                     | `processed.company.number`; it is often a VAT number                             |
-| `processed.projectId` was only the first part: "CPT"            | The whole text: "CPT, 3350433"                                                   |
-| CPT, DISS: `texts.remarks`                                      | `processed.remarks`, a list of texts                                             |
-| CPT, DISS: `texts.calculationFormulaOrReferenceForColumnNumber` | `processed.columnFormulas`, a list                                               |
-| CPT, DISS: `texts.reservedForFutureUse`                         | `processed.userDefined`, a list with the comment of each text                    |
-| BORE: `texts.locaalReferentiesysteem` was text 9                | Text 9 is `texts.vastHorizontaalNiveau`; `locaalReferentiesysteem` is now text 8 |
-| `depthTop` and `depthBottom` of a specimen were 0 if missing    | They are `null`                                                                  |
-| CPT: `trueDepth` was 0 for a row without a length or depth      | The row has no `trueDepth` and `elevation`                                       |
-| CPT: `processed.extension` was `"bro"`                          | `"dutch"`: BRO, VOTB and klasse 1 together                                       |
-| CPT: `descriptionEn` in `klasse1MeasurementTextVariables`       | `description`, as in the other tables                                            |
-| CPT: `row.preExcavatedDepth`, on every row                      | `processed.measurements.preExcavatedDepth?.value`                                |
-| CPT: `row.isVoid`                                               | Compare the penetration length with the pre-excavated depth                      |
-| `processed.location.wgs84`, `wgs84Error` and `convertToWGS84()` | Convert with your own library; see below                                         |
-| `proj4def` in `COORDINATE_SYSTEMS`                              | See below                                                                        |
+All files:
+
+| Before                                                         | Now                                                                  |
+| -------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `await parseGefFile(text, filename)`                           | `parseGefFile(textOrBytes)`, without `await` and file name           |
+| Rejected with a text, or an error with a code in its message   | Throws a `GefError` with a `code`                                    |
+| `fileType`                                                     | `type`                                                               |
+| `processed.testId`, `processed.texts`, …                       | `testId`, `texts`, …: there is no `processed`                        |
+| `processed.location.originalX`, `originalY`                    | `location.x`, `y`                                                    |
+| `location.coordinateSystem`, `elevation.heightSystem`          | `location.system`, `elevation.system`; `undefined` if unknown        |
+| `elevation.surfaceElevation`                                   | `elevation.height`                                                   |
+| `elevation.localReference`                                     | `texts.ownReferenceLevel?.value`                                     |
+| `location.wgs84`, `wgs84Error` and `convertToWGS84()`          | Convert with your own library; see below                             |
+| `company.address`                                              | `company.number`; it is often a VAT number                           |
+| `projectId` was only the first part: "CPT"                     | The whole text: "CPT, 3350433"                                       |
+| `processed.fileDate`, `reportCode`, …                          | `file.date`, `file.report`: `{ code, version }`                      |
+| `headers`                                                      | `raw.header`                                                         |
+| `metadata.id`, `metadata.description` of a measurement or text | `id`, `description`                                                  |
+| `metadata.descriptionNl`, `nameNl`                             | Gone; translate by key in your app                                   |
+| `decoded` of a text: "Name (CODE)"                             | `value` is the code, `text` its name. Measurements have a `text` too |
+| Long names: `measurements.endDepthOfPenetrationTest`           | Short names: `measurements.finalDepth`; see the tables in `/spec`    |
+| Texts that a file fills in as "-"                              | Left out                                                             |
+| `/cpt`, `/bore`, `/bore-codes`, `/diss` and `/coordinates`     | `/spec`                                                              |
+
+CPT and DISS:
+
+| Before                                                     | Now                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `data`                                                     | `rows`                                                                         |
+| `row[processed.columns.measuredConeResistance.columnName]` | `row.coneResistance`: rows have the same keys in every file                    |
+| `columnInfo`, `processed.columns`                          | `columns`, a list with the `key`, `name`, `unit` and `quantity` of each column |
+| `row.trueDepth`                                            | `row.depth`. It was 0 for a row without a length or depth, and is now `null`   |
+| `row.preExcavatedDepth`, on every row                      | `measurements.preExcavatedDepth?.value`                                        |
+| `row.isVoid`                                               | Compare the depth with the pre-excavated depth                                 |
+| `processed.extension`: `"bro"`                             | `dialect`: `"dutch"`, which is BRO, VOTB and klasse 1 together                 |
+| `texts.remarks`                                            | `remarks`, a list of texts                                                     |
+| `texts.calculationFormulaOrReferenceForColumnNumber`       | `columnFormulas`, a list                                                       |
+| `texts.reservedForFutureUse`                               | `userDefined`, a list with the comment of each text                            |
+
+BORE:
+
+| Before                                                               | Now                                                              |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Dutch names: `texts.boorfirma`, `measurements.einddiepte`            | English ones: `texts.drillingCompany`, `measurements.finalDepth` |
+| `texts.boormethodeBoortraject1`, `measurements.boorbuisdiameter…`, … | `drilling`, a list of `{ depthBottom, diameter, method }`        |
+| `layer.description`                                                  | `layer.remark`                                                   |
+| `getSoilCodeFromDescription(text)`                                   | `parseSoilDescription(text).lithology`                           |
+| `layer.additionalCodes`                                              | `layer.details`                                                  |
+| `specimenNumber`, `monstercode`, `geroerdOngeroerd`, …               | `number`, `code`, `disturbance`, …                               |
+| Depths of a specimen were 0 if missing                               | They are `undefined`                                             |
+| `specimen.remarks`, the same on each specimen                        | `specimenRemarks` of the file                                    |
+
+[docs/warnings.md](docs/warnings.md) has the new list of warnings. `filename` and `record` are gone, and `message` is new. A mistake that is in many rows is one warning with a `count`.
 
 The parser no longer depends on proj4. It gives the coordinates with their EPSG code. If you use proj4 yourself, note that the parser used to register these definitions in it, so add those you need:
 
@@ -48,20 +85,21 @@ proj4.defs(
 
 It also overwrote your own definition of `EPSG:28992`.
 
-Also:
-
-- Handle the new warnings `missingRequiredItem`, `scanCountMismatch`, `invalidChild`, `missingColumnInfo`, `duplicateColumnName`, `binaryDataNotSupported` and `missingSpecimenDepth`. See [docs/warnings.md](docs/warnings.md).
-- `GEF-BORE-CHILD` and `GEF-BOREHOLE-Report` files are now refused. They were read as boreholes.
-- Compare texts such as `soilText`, `reportCode` and the values in `texts` with care: many are now more complete or worded differently.
+`GEF-BORE-CHILD` and `GEF-BOREHOLE-Report` files are now refused. They were read as boreholes. Files without a report type, or with one that is not known, are refused too. They were read as CPTs.
 
 ### Added
 
+- Files can be given as bytes. The parser recognises UTF-8 and Windows-1252.
+- It works in Node.js without extra steps, and has no dependencies. The WebAssembly tokenizer and zod are gone.
+- `strict`, to refuse files with header lines that can't be read.
+- `raw`, with the header lines and records as they are in the file.
+- `/spec`, with the tables of the spec.
 - BORE: `details` of a layer has its codes by the characteristic they describe, such as `colors` and `sandMedianClass`.
 - BORE: codes that DINO uses beyond the spec are decoded.
 - BORE: `userDefined` of a layer has the columns that a file adds to those of the spec.
-- BORE: `processed.children` lists the `#CHILD` files.
-- `processed.projectName`, from `#PROJECTNAME`.
-- `processed.userDefined`, with texts that have a number the spec gives no meaning.
+- BORE: `children` lists the `#CHILD` files.
+- `projectName`, from `#PROJECTNAME`.
+- `userDefined`, with texts that have a number the spec gives no meaning.
 - Warnings about missing compulsory items and columns, and about a wrong number of rows.
 - Documentation of the [warnings](docs/warnings.md) and of [how the specs are followed](docs/spec.md).
 
@@ -69,13 +107,18 @@ Also:
 
 All files:
 
+- One header line that couldn't be read, such as a `#FILEDATE` with only a year, rejected the whole file. It is now left out, with a warning.
+- NAP is `EPSG:5709` and the German NN is `EPSG:7699`. They had the codes of RD New + NAP and of DHHN92.
+- `#XYID` with `28992`, as in files from the BRO Loket, is read as RD.
 - Coordinate systems 31001 and 31002 are UTM zones 31N and 32N in ED50. They were read as WGS 84 zones 31N and 9N, so 31002 ended up in the wrong part of the world.
+- Without the last `#COLUMNINFO` line, the values of that column were read as text; in a BORE file even as the soil code.
 - `#COLUMNINFO` lines in another order swapped the columns, and a missing line shifted them.
-- Columns with the same name overwrote each other. The later ones get their number added: "qc (3)".
+- Columns with the same name overwrote each other.
 - `line` of a warning is the line of the file. It counted the records of the data block.
 - An empty field shifted the values after it into the wrong column.
 - Header texts were cut off at a comma: "Wilde, W.de" became "Wilde".
 - Header names that were not in capitals were ignored.
+- `#FILEOWNER` and `#TESTID` lost what came after a comma.
 - Escaped characters such as `\,` and short system codes such as `0` for `00000` are read.
 - Binary data was read as text. It now gives a warning and no rows.
 
@@ -83,18 +126,16 @@ CPT and DISS:
 
 - After a row without a length, all later rows of a file with inclination were too deep.
 - Depth is also corrected when a file has only two inclination components.
-- VOTB and klasse 1 fields were left out of `processed`, and BRO measurements had no `category`.
-- Dutch or Belgian fields are recognised by the numbers in the file, not by its version.
+- VOTB and klasse 1 fields were left out, and BRO measurements had no `category`.
+- Dutch or Belgian fields are recognised by the numbers in the file, not by its version. Belgian ones only in a file with Belgian coordinates or heights.
 - Files that give their report type only in `#PROCEDURECODE` are recognised.
-- A `#CHILD` line that can't be read no longer rejects the file.
 - DISS: column quantity 21 is time, not inclination.
 
 BORE:
 
 - A colour of several codes is read as one: "donker bruin-grijs".
 - Remarks are recognised by their content, not only in the last field.
+- A word in the place of the soil code is no longer read as one: "Verweerd" became "Veen".
 - `BE` is "beton", as in the spec, instead of "Formatie van Beegden".
 - A layer without a readable depth got depth 0. It is now left out, with a warning.
 - Samples beyond the declared number were dropped.
-
-The README showed `row.qc` for the cone resistance, but rows are keyed by the column names in the file. Use `processed.columns.measuredConeResistance.columnName`.
