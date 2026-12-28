@@ -696,6 +696,21 @@ describe("data block", () => {
       ofType(file, "columnMinMaxExceeded").map((w) => w.column),
       [1],
     );
+    assert.deepEqual(
+      file.columns.map(({ range }) => range),
+      [
+        { min: 0, max: 1.5 },
+        { min: 1, max: 5 },
+      ],
+    );
+    assert.equal(parseCpt([LENGTH, CONE], ["1 2"]).columns[0].range, undefined);
+    // Of two lines for a column, the first one counts, also for the warning
+    const twice = parseCpt(
+      [LENGTH, CONE, "#COLUMNMINMAX= 1, 0, 5", "#COLUMNMINMAX= 1, 0, 1"],
+      ["1 2", "2 3"],
+    );
+    assert.deepEqual(twice.columns[0].range, { min: 0, max: 5 });
+    assert.deepEqual(ofType(twice, "columnMinMaxExceeded"), []);
   });
 
   test("of binary data only the header is read", () => {

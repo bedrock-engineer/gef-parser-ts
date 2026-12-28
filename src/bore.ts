@@ -49,6 +49,8 @@ export interface BoreLayer extends Omit<
   Values<BoreColumnKey>,
   "depthTop" | "depthBottom" | `column${number}`
 > {
+  /** Line of the file, also of the record in `raw.records` */
+  line: number;
   depthTop: number;
   depthBottom: number;
   /** NEN 5104 code as in the file: "Ks1h3" */
@@ -57,7 +59,9 @@ export interface BoreLayer extends Omit<
   soil: SoilCode;
   /** All codes of the layer in Dutch words. Leaves out `remark`. */
   soilText: string;
-  /** The codes after the soil code, by the characteristic they describe */
+  /** The codes after the soil code, as in the file: ["BST1", "NA"] */
+  codes: Array<string>;
+  /** The same codes, by the characteristic they describe */
   details: BoreLayerDetails;
   /** What the driller wrote in words */
   remark: string | undefined;
@@ -144,6 +148,7 @@ function readLayers({ raw, warn }: GefSource): Array<BoreLayer> {
     }
     return [
       {
+        line: record.line,
         depthTop,
         depthBottom,
         ...decodeBoreLayer(record.texts),

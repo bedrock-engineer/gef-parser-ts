@@ -4,7 +4,7 @@ export { GefError } from "./errors.js";
 export type { Gef, ParseOptions } from "./parse.js";
 export type { GefErrorCode } from "./errors.js";
 export type { GefWarning } from "./warnings.js";
-export type { GefType } from "./spec/types.js";
+export type { GefType, ItemDialect } from "./spec/types.js";
 
 export type {
   Elevation,
@@ -16,8 +16,10 @@ export type {
 export type {
   CptColumnKey,
   CptDialect,
+  CptMeasurement,
   CptMeasurementKey,
   CptRow,
+  CptTextItem,
   CptTextKey,
   GefCpt,
   PreExcavationLayer,

@@ -9,7 +9,11 @@ export interface Coded<Value = string> {
   text: string | undefined;
 }
 
-export interface Measurement extends Coded<number> {
+export interface Measurement<
+  Key extends string = string,
+> extends Coded<number> {
+  /** Its name in `measurements` */
+  key: Key;
   /** Its #MEASUREMENTVAR number */
   id: number;
   unit: string;
@@ -17,7 +21,9 @@ export interface Measurement extends Coded<number> {
   category: string;
 }
 
-export interface TextItem extends Coded {
+export interface TextItem<Key extends string = string> extends Coded {
+  /** Its name in `texts` */
+  key: Key;
   /** Its #MEASUREMENTTEXT number */
   id: number;
   description: string;
@@ -67,14 +73,15 @@ export const textsById = (texts: Array<MeasurementText>) =>
 export function nameMeasurements<Spec extends ItemSpec>(
   variables: Array<MeasurementVar>,
   specs: ReadonlyArray<Spec>,
-): Partial<Record<Spec["key"], Measurement>> {
+): Partial<Record<Spec["key"], Measurement<Spec["key"]>>> {
   const byId = variablesById(variables);
-  const result: Partial<Record<Spec["key"], Measurement>> = {};
+  const result: Partial<Record<Spec["key"], Measurement<Spec["key"]>>> = {};
   for (const { id, key, description, category, codes } of specs) {
     const variable = byId.get(id);
     if (variable) {
       const name: Spec["key"] = key;
       result[name] = {
+        key: name,
         id,
         ...variable,
         text: codes?.find(({ code }) => code === variable.value)?.text,
@@ -90,14 +97,20 @@ export function nameMeasurements<Spec extends ItemSpec>(
 export function nameTexts<Spec extends ItemSpec>(
   texts: Array<MeasurementText>,
   specs: ReadonlyArray<Spec>,
-): Partial<Record<Spec["key"], TextItem>> {
+): Partial<Record<Spec["key"], TextItem<Spec["key"]>>> {
   const byId = textsById(texts);
-  const result: Partial<Record<Spec["key"], TextItem>> = {};
+  const result: Partial<Record<Spec["key"], TextItem<Spec["key"]>>> = {};
   for (const { id, key, description, category, codes } of specs) {
     const text = byId.get(id);
     if (text) {
       const name: Spec["key"] = key;
-      result[name] = { id, ...readCoded(text, codes), description, category };
+      result[name] = {
+        key: name,
+        id,
+        ...readCoded(text, codes),
+        description,
+        category,
+      };
     }
   }
   return result;

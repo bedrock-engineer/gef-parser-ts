@@ -22,6 +22,39 @@ describe("CPT (example_cpt.gef)", () => {
     assert.equal(cpt.elevation.height, 2.01);
   });
 
+  test("items have their key, and the dialect of their spec entry", () => {
+    const specs = { measurements: CPT_MEASUREMENTS, texts: CPT_TEXTS };
+    for (const [kind, items] of Object.entries(specs)) {
+      const entries = Object.entries(cpt[kind]);
+      assert.ok(entries.length > 0);
+      for (const [key, item] of entries) {
+        assert.equal(item.key, key);
+        const spec = items.find((entry) => entry.key === key);
+        assert.equal(item.dialect, spec.dialect);
+      }
+    }
+    // The example has BRO items too
+    const dialects = Object.values(cpt.texts).map(({ dialect }) => dialect);
+    assert.ok(dialects.includes("bro"));
+  });
+
+  test("dissipation tests and boreholes have no dialect", () => {
+    for (const file of [
+      parseFixture("example_diss.gef"),
+      parseFixture("example_bore.gef"),
+    ]) {
+      const items = [
+        ...Object.entries(file.measurements),
+        ...Object.entries(file.texts),
+      ];
+      assert.ok(items.length > 0);
+      for (const [key, item] of items) {
+        assert.equal(item.key, key);
+        assert.ok(!("dialect" in item));
+      }
+    }
+  });
+
   test("rows", () => {
     assert.equal(cpt.columns.length, 25);
     assert.equal(cpt.rows.length, 586);

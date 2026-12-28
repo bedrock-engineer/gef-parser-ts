@@ -138,17 +138,20 @@ describe("fuzz", () => {
         (file, at, line) => {
           const index = at % file.header.length;
           const result = (lines) => {
-            const { raw, warnings, ...rest } = parseGefFile(
+            // Line numbers move down one with the inserted line
+            const { raw, warnings, layers, ...rest } = parseGefFile(
               toText({ ...file, header: lines }),
             );
             return {
               rest,
+              layers: layers?.map(({ line: _, ...layer }) => layer),
               count: warnings.filter((w) => w.type === "invalidHeader").length,
             };
           };
           const before = result(file.header);
           const after = result(file.header.toSpliced(index, 0, line));
           assert.deepEqual(after.rest, before.rest);
+          assert.deepEqual(after.layers, before.layers);
           assert.equal(after.count, before.count + 1);
         },
       ),

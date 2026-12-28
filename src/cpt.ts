@@ -17,7 +17,7 @@ import {
   CPT_REMARK_IDS,
   CPT_TEXTS,
 } from "./spec/cpt-items.js";
-import type { ItemDialect } from "./spec/types.js";
+import type { ItemDialect, ItemSpec } from "./spec/types.js";
 import { parseSoilDescription, type SoilCode } from "./soil/codes.js";
 import { describeSoilCode } from "./soil/decode.js";
 
@@ -50,10 +50,22 @@ export interface PreExcavationLayer {
   soilText: string;
 }
 
+/** A CPT measurement, with the additions to the spec that it is from */
+export interface CptMeasurement extends Measurement<CptMeasurementKey> {
+  dialect: ItemDialect;
+}
+
+/** A CPT text, with the additions to the spec that it is from */
+export interface CptTextItem extends TextItem<CptTextKey> {
+  dialect: ItemDialect;
+}
+
 /** The header items that CPTs and dissipation tests share */
 export interface CptItems {
-  measurements: Partial<Record<CptMeasurementKey, Measurement>>;
-  texts: Partial<Record<CptTextKey, TextItem>>;
+  measurements: Partial<
+    Record<CptMeasurementKey, Measurement<CptMeasurementKey>>
+  >;
+  texts: Partial<Record<CptTextKey, TextItem<CptTextKey>>>;
   remarks: Array<string>;
   /**
    * How columns were calculated. The comment may say which column: "calculation
@@ -63,9 +75,12 @@ export interface CptItems {
   userDefined: Array<CommentedText>;
 }
 
-export interface GefCpt extends GefBase, CptItems {
+export interface GefCpt
+  extends GefBase, Omit<CptItems, "measurements" | "texts"> {
   type: "CPT";
   dialect: CptDialect;
+  measurements: Partial<Record<CptMeasurementKey, CptMeasurement>>;
+  texts: Partial<Record<CptTextKey, CptTextItem>>;
   columns: Array<Column<CptColumnKey>>;
   rows: Array<CptRow>;
   preExcavationLayers: Array<PreExcavationLayer>;
@@ -138,6 +153,25 @@ export function readCptItems(
   };
 }
 
+/**
+ * Each item with the dialect of its spec entry. Only for CPTs: dissipation
+ * tests use the standard items alone.
+ */
+function withDialects<Key extends string, Item extends { key: Key }>(
+  items: Partial<Record<Key, Item>>,
+  specs: ReadonlyArray<ItemSpec>,
+): Partial<Record<Key, Item & { dialect: ItemDialect }>> {
+  const result: Partial<Record<Key, Item & { dialect: ItemDialect }>> = {};
+  for (const item of Object.values<Item | undefined>(items)) {
+    if (item) {
+      // Every CPT spec entry has a dialect
+      const spec = specs.find(({ key }) => key === item.key);
+      result[item.key] = { ...item, dialect: spec?.dialect ?? "standard" };
+    }
+  }
+  return result;
+}
+
 /** Each #SPECIMENVAR gives the bottom of a layer, from the surface down */
 function readPreExcavationLayers(
   specimens: Array<MeasurementVar>,
@@ -196,12 +230,15 @@ export function parseCpt(source: GefSource): Omit<GefCpt, "warnings" | "raw"> {
   const { columns, rows } = readRows(source, CPT_COLUMNS);
   makePositive(source, columns, rows);
   const depths = calculateDepths(rows);
+  const items = readCptItems(header, dialect);
 
   return {
     type: "CPT",
     ...base,
     dialect,
-    ...readCptItems(header, dialect),
+    ...items,
+    measurements: withDialects(items.measurements, CPT_MEASUREMENTS),
+    texts: withDialects(items.texts, CPT_TEXTS),
     preExcavationLayers: readPreExcavationLayers(header.SPECIMENVAR),
     children: header.CHILD,
     columns,

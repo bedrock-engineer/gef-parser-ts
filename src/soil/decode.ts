@@ -314,6 +314,7 @@ interface DecodedBoreLayer {
   soilCode: string;
   soil: SoilCode;
   soilText: string;
+  codes: Array<string>;
   details: BoreLayerDetails;
   remark: string | undefined;
 }
@@ -412,6 +413,7 @@ export function decodeBoreLayer(fields: Array<string>): DecodedBoreLayer {
     soilCode,
     soil: parseSoilCode(soilCode),
     soilText: text,
+    codes: additionalCodes.flatMap(splitCodes),
     details,
     remark: remarks.length > 0 ? remarks.join(", ") : undefined,
   };

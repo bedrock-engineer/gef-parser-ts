@@ -101,23 +101,25 @@ Names are English for every type of file, and your editor can complete them. If 
 ```typescript
 gef.measurements.finalDepth?.value; // 25.3
 gef.measurements.finalDepth?.unit; // "m"
-gef.texts.heightDeterminationMethod; // { value: "MMET", text: "…", id: 42, … }
+gef.texts.heightDeterminationMethod; // { key: "heightDeterminationMethod", value: "MMET", text: "…", id: 42, … }
 ```
+
+Each item has what its entry in the [spec tables](#the-spec-as-data) has, such as its `key`, `description` and `category`. Those of a CPT also have the `dialect` they are from: `"standard"`, `"bro"`, `"votb"`, `"klasse1"` or `"dov"`.
 
 `description` and `text` are in the language of the spec: English for CPT and DISS, Dutch for BORE and for the Belgian additions.
 
 ### CPT and DISS
 
-| Field                 | Files | Meaning                                                                    |
-| --------------------- | ----- | -------------------------------------------------------------------------- |
-| `rows`                | both  | One object per row, with the same keys in every file                       |
-| `columns`             | both  | The columns of the file: `key` in the rows, `name` in the file, and `unit` |
-| `remarks`             | both  | Texts                                                                      |
-| `columnFormulas`      | both  | How columns were calculated: `id`, `value` and `comment`                   |
-| `dialect`             | CPT   | Which additions the file uses: `"standard"`, `"dutch"` or `"belgian"`      |
-| `preExcavationLayers` | CPT   | Soil that was removed before the test                                      |
-| `children`            | CPT   | Files that belong to this one                                              |
-| `parent`              | DISS  | The CPT that the test belongs to                                           |
+| Field                 | Files | Meaning                                                                                                               |
+| --------------------- | ----- | --------------------------------------------------------------------------------------------------------------------- |
+| `rows`                | both  | One object per row, with the same keys in every file                                                                  |
+| `columns`             | both  | The columns of the file: `key` in the rows, `name` in the file, `unit`, and the `range` that `#COLUMNMINMAX` declares |
+| `remarks`             | both  | Texts                                                                                                                 |
+| `columnFormulas`      | both  | How columns were calculated: `id`, `value` and `comment`                                                              |
+| `dialect`             | CPT   | Which additions the file uses: `"standard"`, `"dutch"` or `"belgian"`                                                 |
+| `preExcavationLayers` | CPT   | Soil that was removed before the test                                                                                 |
+| `children`            | CPT   | Files that belong to this one                                                                                         |
+| `parent`              | DISS  | The CPT that the test belongs to                                                                                      |
 
 A row has a key for each column in the file, such as `coneResistance`, `localFriction` or `porePressureU2`. A column that holds no quantity of the spec, or the same quantity as another one, is `column7`, by its number. Look in `columns` for its name. The parser doesn't convert units.
 
@@ -148,11 +150,13 @@ A layer has its codes as a Dutch sentence, and by the characteristic they descri
 layer.soilCode; // "Zs1 GCZ"
 layer.soilText; // "Zand, zwak siltig, glauconietzand, met kleilagen, bruin-grijs, Formatie van Kreftenheye"
 layer.soil; // { main: "Z", admixtures: [{ letter: "s", grade: 1 }], … }
+layer.codes; // the codes after it, as in the file: ["STKL", "TBR", "GR", "KR"]
 layer.details.colors; // [{ secondary: "TBR", main: "GR", text: "bruin-grijs" }]
 layer.details.formations; // [{ code: "KR", text: "Formatie van Kreftenheye" }]
 layer.details.unknown; // codes known from neither the GEF-BORE spec nor DINO
 layer.remark; // what the driller wrote in words
 layer.userDefined; // columns that the file adds: [{ name: "Benzinegetal", unit: "-", quantity: 1000, value: 3 }]
+layer.line; // the line of the file, also of the record in raw.records
 ```
 
 ### The file as it is

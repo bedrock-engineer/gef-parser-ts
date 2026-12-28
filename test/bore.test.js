@@ -31,6 +31,7 @@ describe("BORE (example_bore.gef)", () => {
     assert.equal(bore.layers.length, 13);
     const [first] = bore.layers;
     assert.deepEqual([first.depthTop, first.depthBottom], [0, 0.55]);
+    assert.deepEqual(first.codes, ["BST1", "NA"]);
     assert.equal(first.soil.main, "K");
     assert.ok(first.soilCode.startsWith("Ks2h1"));
     assert.ok(first.soilText.startsWith("Klei, matig siltig, zwak humeus"));
@@ -99,10 +100,37 @@ describe("layers", () => {
   const layer = (texts) => withLayers(`0.55;1.98;0.0;70;${texts};!`).layers[0];
 
   test("a remark is kept out of the codes, whatever its length", () => {
-    const { remark, soilText, details } = layer("'Ks3';'NA';'schelpjes'");
+    const { remark, soilText, codes, details } = layer(
+      "'Ks3';'NA';'schelpjes'",
+    );
     assert.equal(remark, "schelpjes");
     assert.ok(!soilText.includes("schelpjes"));
+    assert.deepEqual(codes, ["NA"]);
     assert.equal(details.formations[0].code, "NA");
+  });
+
+  test("the codes as in the file, in their order", () => {
+    assert.deepEqual(layer("'Zs1 GCZ';'DO TBR GE';'GR M250-800, NA'").codes, [
+      "DO",
+      "TBR",
+      "GE",
+      "GR",
+      "M250-800",
+      "NA",
+    ]);
+    assert.deepEqual(layer("'Zs3'").codes, []);
+  });
+
+  test("the line of each layer, also after one that is left out", () => {
+    const { layers, raw } = withLayers(
+      "0.0;0.5;0.0;60;'Ks3';!",
+      "1.0;0.8;0.0;60;'Ks3';!",
+      "1.0;1.5;0.0;60;'Zs1';!",
+    );
+    assert.equal(layers.length, 2);
+    assert.equal(layers[1].line, layers[0].line + 2);
+    const record = raw.records.find(({ line }) => line === layers[1].line);
+    assert.equal(record.texts[0], "Zs1");
   });
 
   test("an empty code field, Munsell colour and unknown codes", () => {

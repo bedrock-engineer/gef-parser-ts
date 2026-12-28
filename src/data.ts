@@ -11,6 +11,11 @@ export interface GefColumn {
   name: string;
   unit: string;
   quantity: number | undefined;
+  /**
+   * The range that #COLUMNMINMAX declares. Values outside it give a warning,
+   * and stay as they are.
+   */
+  range: { min: number; max: number } | undefined;
 }
 
 export interface GefRecord {
@@ -28,7 +33,7 @@ export interface GefRecord {
  * would shift into the next column, or into the text at the end.
  */
 export function orderColumns(
-  { COLUMN = 0, COLUMNINFO }: GefHeader,
+  { COLUMN = 0, COLUMNINFO, COLUMNMINMAX }: GefHeader,
   warn: (warning: WarningDetails) => void,
 ): Array<GefColumn> {
   const count = Math.max(COLUMN, ...COLUMNINFO.map(({ number }) => number));
@@ -37,9 +42,12 @@ export function orderColumns(
     const [column, ...others] = COLUMNINFO.filter(
       (item) => item.number === number,
     );
+    // Of several lines for a column, the first one counts, as of #COLUMNINFO
+    const declared = COLUMNMINMAX.find((item) => item.number === number);
+    const range = declared && { min: declared.min, max: declared.max };
     if (!column) {
       warn({ type: "missingColumnInfo", column: number });
-      return { number, name: "", unit: "", quantity: undefined };
+      return { number, name: "", unit: "", quantity: undefined, range };
     }
     if (others.length > 0) {
       warn({ type: "duplicateColumnInfo", column: number });
@@ -47,7 +55,7 @@ export function orderColumns(
     if (column.quantity === undefined) {
       warn({ type: "missingQuantity", column: number });
     }
-    return column;
+    return { ...column, range };
   });
 }
 

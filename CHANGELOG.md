@@ -34,18 +34,18 @@ All files:
 
 CPT and DISS:
 
-| Before                                                     | Now                                                                            |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `data`                                                     | `rows`                                                                         |
-| `row[processed.columns.measuredConeResistance.columnName]` | `row.coneResistance`: rows have the same keys in every file                    |
-| `columnInfo`, `processed.columns`                          | `columns`, a list with the `key`, `name`, `unit` and `quantity` of each column |
-| `row.trueDepth`                                            | `row.depth`. It was 0 for a row without a length or depth, and is now `null`   |
-| `row.preExcavatedDepth`, on every row                      | `measurements.preExcavatedDepth?.value`                                        |
-| `row.isVoid`                                               | Compare the depth with the pre-excavated depth                                 |
-| `processed.extension`: `"bro"`                             | `dialect`: `"dutch"`, which is BRO, VOTB and klasse 1 together                 |
-| `texts.remarks`                                            | `remarks`, a list of texts                                                     |
-| `texts.calculationFormulaOrReferenceForColumnNumber`       | `columnFormulas`, a list                                                       |
-| `texts.reservedForFutureUse`                               | `userDefined`, a list with the comment of each text                            |
+| Before                                                     | Now                                                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `data`                                                     | `rows`                                                                                  |
+| `row[processed.columns.measuredConeResistance.columnName]` | `row.coneResistance`: rows have the same keys in every file                             |
+| `columnInfo`, `processed.columns`                          | `columns`, a list with the `key`, `name`, `unit`, `quantity` and `range` of each column |
+| `row.trueDepth`                                            | `row.depth`. It was 0 for a row without a length or depth, and is now `null`            |
+| `row.preExcavatedDepth`, on every row                      | `measurements.preExcavatedDepth?.value`                                                 |
+| `row.isVoid`                                               | Compare the depth with the pre-excavated depth                                          |
+| `processed.extension`: `"bro"`                             | `dialect`: `"dutch"`, which is BRO, VOTB and klasse 1 together                          |
+| `texts.remarks`                                            | `remarks`, a list of texts                                                              |
+| `texts.calculationFormulaOrReferenceForColumnNumber`       | `columnFormulas`, a list                                                                |
+| `texts.reservedForFutureUse`                               | `userDefined`, a list with the comment of each text                                     |
 
 BORE:
 
@@ -55,7 +55,7 @@ BORE:
 | `texts.boormethodeBoortraject1`, `measurements.boorbuisdiameter…`, … | `drilling`, a list of `{ depthBottom, diameter, method }`        |
 | `layer.description`                                                  | `layer.remark`                                                   |
 | `getSoilCodeFromDescription(text)`                                   | `parseSoilDescription(text).lithology`                           |
-| `layer.additionalCodes`                                              | `layer.details`                                                  |
+| `layer.additionalCodes`                                              | `layer.codes`, one code each; `layer.details` has their meaning  |
 | `specimenNumber`, `monstercode`, `geroerdOngeroerd`, …               | `number`, `code`, `disturbance`, …                               |
 | Depths of a specimen were 0 if missing                               | They are `undefined`                                             |
 | `specimen.remarks`, the same on each specimen                        | `specimenRemarks` of the file                                    |
@@ -98,7 +98,9 @@ It also overwrote your own definition of `EPSG:28992`.
 - BORE: codes that DINO uses beyond the spec are decoded.
 - BORE: `userDefined` of a layer has the columns that a file adds to those of the spec.
 - BORE: `children` lists the `#CHILD` files.
+- BORE: `line` of a layer is the line of the file, so a layer can be found in `raw.records` and in warnings.
 - `projectName`, from `#PROJECTNAME`.
+- `key` of each measurement and text, and for a CPT its `dialect`.
 - `userDefined`, with texts that have a number the spec gives no meaning.
 - Warnings about missing compulsory items and columns, and about a wrong number of rows.
 - Documentation of the [warnings](docs/warnings.md) and of [how the specs are followed](docs/spec.md).

@@ -46,7 +46,7 @@ export function checkRequiredItems(
 }
 
 export function checkColumns(type: GefType, { raw, warn }: GefSource): void {
-  const { columns, records, header } = raw;
+  const { columns, records } = raw;
 
   const quantities = new Map<number, Array<number>>();
   for (const { number, quantity } of columns) {
@@ -71,7 +71,11 @@ export function checkColumns(type: GefType, { raw, warn }: GefSource): void {
     }
   }
 
-  for (const { number, min, max } of header.COLUMNMINMAX) {
+  for (const { number, range } of columns) {
+    if (!range) {
+      continue;
+    }
+    const { min, max } = range;
     // Void values are null and don't count
     const values = records
       .map((record) => record.values[number - 1])
