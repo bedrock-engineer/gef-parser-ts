@@ -58,6 +58,7 @@ In BORE files both lines are compulsory, with these values.
 - `#COLUMNINFO` lines can be in any order, also with one missing. They are matched by column number.
 - Texts with commas that are not escaped keep their whole value. The last part is taken as the comment.
 - System codes can lack their leading zeros: `0` is `00000`.
+- `#XYID` can have `28992` for RD instead of `31000`. Files from the BRO Loket have it, and the BRO chose this on purpose ([Geoforum](https://geoforum.nl/t/fout-in-locatieaanduiding-in-gef-bestanden-van-het-bro-loket/9361)).
 - Samples are listed even if the file declares fewer.
 - A borehole without `#MEASUREMENTTEXT` 9 gives no warning, although it is compulsory: files from DINO don't have it.
 

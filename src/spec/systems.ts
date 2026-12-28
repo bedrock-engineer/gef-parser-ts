@@ -22,6 +22,8 @@ export const COORDINATE_SYSTEMS: ReadonlyArray<CoordinateSystem> = [
   // Has many zones, and GEF doesn't say which
   { code: "01000", name: "State Plane Coordinate System", epsg: undefined },
   { code: "31000", name: "Amersfoort / RD New", epsg: "EPSG:28992" },
+  // Not in the spec: the BRO writes the EPSG code of RD on purpose
+  { code: "28992", name: "Amersfoort / RD New", epsg: "EPSG:28992" },
   // The spec's "UTM-3N" and "UTM-9N": that is the central meridian, not the zone
   { code: "31001", name: "ED50 / UTM zone 31N", epsg: "EPSG:23031" },
   { code: "31002", name: "ED50 / UTM zone 32N", epsg: "EPSG:23032" },
