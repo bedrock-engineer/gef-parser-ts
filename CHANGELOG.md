@@ -127,7 +127,7 @@ CPT and DISS:
 - After a row without a length, all later rows of a file with inclination were too deep.
 - Depth is also corrected when a file has only two inclination components.
 - VOTB and klasse 1 fields were left out, and BRO measurements had no `category`.
-- Dutch or Belgian fields are recognised by the numbers in the file, not by its version.
+- Dutch or Belgian fields are recognised by the numbers in the file, not by its version. Belgian ones only in a file with Belgian coordinates or heights.
 - Files that give their report type only in `#PROCEDURECODE` are recognised.
 - DISS: column quantity 21 is time, not inclination.
 

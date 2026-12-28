@@ -18,10 +18,10 @@ When a borehole code has several meanings, the one in GEF-BORE-Report is used. C
 The Dutch and Belgian additions use numbers that the spec leaves free. They never occur in the same file. The parser looks at which numbers a file uses, not at its version, as files with version 1.1.2 can have additions too:
 
 1. Any BRO (101-130), klasse 1 (1000-1020) or VOTB (1100-1110) number: `dialect` is `"dutch"`. A file can have all three.
-2. Otherwise, any DOV number: `"belgian"`.
+2. Otherwise, any DOV number in a file in Belgium: `"belgian"`. The file is in Belgium if `#XYID` is Belgian Lambert 72 (32000) or `#ZID` is Ostend height (32000 or 32001). Dutch files also use DOV numbers for their own texts, such as 130 for the cone area.
 3. Otherwise `"standard"`.
 
-`#MEASUREMENTVAR` 130 is both a BRO and a DOV number. It is only read as Dutch if the file has another Dutch number.
+`#MEASUREMENTVAR` 130 is both a BRO and a DOV number. It is only read as Dutch if the file has another Dutch number, and only as Belgian in a file in Belgium.
 
 ## Depth
 

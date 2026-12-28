@@ -87,10 +87,12 @@ const DIALECTS: Record<CptDialect, ReadonlyArray<ItemDialect>> = {
  * 130 is in the tables of both, any other Dutch field settles that it is the
  * Dutch one.
  */
-function detectDialect({
-  MEASUREMENTVAR,
-  MEASUREMENTTEXT,
-}: GefHeader): CptDialect {
+// Belgian Lambert 72 and the two codes of Ostend height
+const isInBelgium = ({ XYID, ZID }: GefHeader) =>
+  XYID?.code === "32000" || ZID?.code === "32000" || ZID?.code === "32001";
+
+function detectDialect(header: GefHeader): CptDialect {
+  const { MEASUREMENTVAR, MEASUREMENTTEXT } = header;
   const variables = new Set(MEASUREMENTVAR.map(({ id }) => id));
   const texts = new Set(MEASUREMENTTEXT.map(({ id }) => id));
   const used = new Set<ItemDialect>(
@@ -102,7 +104,10 @@ function detectDialect({
   if (used.has("bro") || used.has("votb") || used.has("klasse1")) {
     return "dutch";
   }
-  return used.has("dov") || variables.has(130) ? "belgian" : "standard";
+  // Dutch files also use DOV numbers for their own texts, such as 130 for the
+  // cone area, so these only count in a file that is in Belgium
+  const isDov = used.has("dov") || variables.has(130);
+  return isDov && isInBelgium(header) ? "belgian" : "standard";
 }
 
 export function readCptItems(

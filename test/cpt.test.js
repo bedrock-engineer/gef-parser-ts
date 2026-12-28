@@ -179,14 +179,16 @@ describe("compulsory items", () => {
 
 describe("Dutch and Belgian additions", () => {
   const var130 = "#MEASUREMENTVAR= 130, 10, -, x";
+  const belgium = "#XYID= 32000, 122922, 191683";
   const bro = "#MEASUREMENTTEXT= 101, x, y";
 
   test("variable 130 is Belgian, unless another field is Dutch", () => {
-    const belgian = parseCpt([var130, "#MEASUREMENTTEXT= 135, x, y"]);
+    const belgian = parseCpt([belgium, var130, "#MEASUREMENTTEXT= 135, x, y"]);
     assert.equal(belgian.dialect, "belgian");
     assert.equal(belgian.measurements.penetration.value, 10);
     assert.equal(belgian.texts.coneCalibrationDate.value, "x");
-    assert.equal(parseCpt([var130]).dialect, "belgian");
+    assert.equal(parseCpt([belgium, var130]).dialect, "belgian");
+    assert.equal(parseCpt(["#ZID= 32001, 4.8", var130]).dialect, "belgian");
 
     for (const other of [
       bro,
@@ -197,6 +199,19 @@ describe("Dutch and Belgian additions", () => {
       assert.equal(dutch.dialect, "dutch");
       assert.equal(dutch.measurements.coneDiameterBefore.value, 10);
     }
+  });
+
+  test("DOV numbers only count in a file in Belgium", () => {
+    // As in a Dutch file that uses text 130 for the cone area
+    const cpt = parseCpt([
+      "#ZID= 31000, -0.63",
+      "#MEASUREMENTTEXT= 130, 15, conusopp",
+    ]);
+    assert.equal(cpt.dialect, "standard");
+    assert.deepEqual(cpt.texts, {});
+    assert.deepEqual(cpt.userDefined, [
+      { id: 130, value: "15", comment: "conusopp" },
+    ]);
   });
 
   test("a file without them is standard", () => {
@@ -215,6 +230,7 @@ describe("Dutch and Belgian additions", () => {
       const measurements = CPT_MEASUREMENTS.filter(isUsed);
       const texts = CPT_TEXTS.filter(isUsed);
       const cpt = parseCpt([
+        ...(dialects.includes("dov") ? [belgium] : []),
         ...measurements.map(({ id }) => `#MEASUREMENTVAR= ${id}, ${id}, m, x`),
         ...texts.map(({ id }) => `#MEASUREMENTTEXT= ${id}, waarde ${id}, x`),
       ]);
